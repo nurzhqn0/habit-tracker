@@ -183,27 +183,36 @@ watch(period, () => {
             >
               <NuxtLink
                 :to="`/app/rooms/${roomId}/members/${userId}/habits/${item.habit.id}`"
-                class="flex min-w-28 flex-1 items-center gap-3 sm:min-w-40"
+                class="flex min-w-44 flex-1 items-center gap-2 sm:min-w-56 sm:gap-2.5"
                 @click="openHabit(item.habit)"
               >
                 <HabitScoreRing
                   :score="item.score"
                   :color="paletteColor(item.habit.color)"
                 />
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                   <p
                     class="truncate text-sm font-medium"
                     :style="{ color: paletteColor(item.habit.color) }"
                   >
                     {{ item.habit.name }}
                   </p>
-                  <p
-                    v-if="item.streak >= 1"
-                    class="text-muted flex items-center gap-1 text-xs"
-                  >
-                    <UIcon name="i-lucide-flame" class="size-3 text-warning" />
-                    {{ formatStreak(item.streak, item.habit) }}
-                  </p>
+                  <div class="text-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+                    <span
+                      v-if="item.streak >= 1"
+                      class="flex shrink-0 items-center gap-0.5 whitespace-nowrap"
+                    >
+                      <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                      {{ formatStreak(item.streak, item.habit) }}
+                    </span>
+                    <span
+                      v-if="item.habit.type === 1"
+                      class="shrink-0 whitespace-nowrap"
+                    >
+                      {{ item.habit.target_type === 0 ? "≥" : "≤" }}
+                      {{ item.habit.target_value }} {{ item.habit.unit }}
+                    </span>
+                  </div>
                 </div>
               </NuxtLink>
             </div>

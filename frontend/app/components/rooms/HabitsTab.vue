@@ -195,13 +195,12 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
     <div v-else class="flex w-full items-start">
       <!-- LEFT COLUMN -->
       <div
-        class="bg-default border-default z-10 w-44 shrink-0 border-r sm:w-52"
+        class="bg-default border-default z-10 w-56 shrink-0 border-r sm:w-64"
       >
         <!-- Header Left -->
         <div
-          class="border-default flex h-12 items-center gap-1 border-b pb-2 sm:gap-2"
+          class="border-default flex h-12 items-center border-b px-2 pb-2 sm:px-3"
         >
-          <div class="w-6 shrink-0" />
           <div class="flex-1" />
         </div>
 
@@ -210,9 +209,8 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
           v-for="item in store.habits"
           :key="item.habit.id"
           data-testid="room-habit-row"
-          class="border-default bg-default flex h-14 items-center gap-1 border-b pr-1 sm:gap-2 sm:pr-2"
+          class="border-default bg-default flex h-14 items-center gap-2 border-b px-2 sm:gap-2.5 sm:px-3"
         >
-          <div class="w-4 shrink-0" />
           <HabitScoreRing
             :score="item.score"
             :color="paletteColor(item.habit.color)"
@@ -230,18 +228,18 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
                 {{ item.habit.name }}
               </p>
             </div>
-            <div class="text-muted flex items-center gap-1.5 text-[11px]">
-              <span v-if="item.streak >= 1" class="flex items-center gap-0.5">
+            <div class="text-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+              <span v-if="item.streak >= 1" class="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
                 <UIcon name="i-lucide-flame" class="size-3 text-amber-500" />
                 {{ formatRoomStreak(item.streak, item.habit) }}
               </span>
-              <span v-if="item.habit.type === 1">
+              <span v-if="item.habit.type === 1" class="shrink-0 whitespace-nowrap">
                 {{ item.habit.target_type === 0 ? "≥" : "≤" }}
                 {{ item.habit.target_value }} {{ item.habit.unit }}
               </span>
               <span
                 v-if="item.linked_habit_id"
-                class="text-primary flex items-center gap-0.5"
+                class="text-primary flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium"
                 title="Attached to personal habit"
               >
                 <UIcon name="i-lucide-link-2" class="size-3" />
@@ -256,6 +254,7 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
               color="neutral"
               variant="ghost"
               size="xs"
+              class="shrink-0"
               aria-label="Habit options"
             />
           </UDropdownMenu>
