@@ -1,4 +1,4 @@
-.PHONY: dev api web bot migrate test lint up down backup dev-up dev-down dev-logs bot-restart tunnel
+.PHONY: dev api web bot migrate test lint up down backup dev-up dev-down dev-logs bot-restart tunnel tunnel-vps
 
 backup:
 	sh scripts/backup.sh
@@ -53,3 +53,9 @@ bot-restart:
 # Prints a https://<random>.trycloudflare.com — put it in BotFather + FRONTEND_ORIGIN.
 tunnel:
 	cloudflared tunnel --url http://localhost:3000
+
+# Reverse-SSH tunnel: laptop:3000 -> VPS 127.0.0.1:3000 (host nginx proxies it
+# at habitflow-dev.devhouse.kz). Needs `brew install autossh` + VPS_SSH=user@host.
+tunnel-vps:
+	autossh -M 0 -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+		-R 127.0.0.1:3000:localhost:3000 $(VPS_SSH)

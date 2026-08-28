@@ -1,3 +1,4 @@
+from datetime import date as Date
 import secrets
 
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from app.domain.errors import NotFoundError
 from app.infrastructure.db.tables import (
     ActivityEventRow,
     HabitLinkRow,
+    RoomHabitEntryRow,
     RoomHabitRow,
     RoomMemberRow,
     RoomRow,
@@ -119,3 +121,88 @@ class RoomRepo:
             query = query.where(ActivityEventRow.id < cursor)
         query = query.order_by(ActivityEventRow.id.desc()).limit(limit)
         return list((await self.session.execute(query)).scalars().all())
+
+    async def get_room_entry(
+        self, room_habit_id: int, user_id: int, date: Date
+    ) -> RoomHabitEntryRow | None:
+        query = select(RoomHabitEntryRow).where(
+            RoomHabitEntryRow.room_habit_id == room_habit_id,
+            RoomHabitEntryRow.user_id == user_id,
+            RoomHabitEntryRow.date == date,
+        )
+        return (await self.session.execute(query)).scalar_one_or_none()
+
+    async def upsert_room_entry(
+        self, room_habit_id: int, user_id: int, date: Date, value: int, notes: str = ""
+    ) -> RoomHabitEntryRow:
+        existing = await self.get_room_entry(room_habit_id, user_id, date)
+        if existing:
+            existing.value = value
+            if notes is not None:
+                existing.notes = notes
+            return existing
+        row = RoomHabitEntryRow(
+            room_habit_id=room_habit_id,
+            user_id=user_id,
+            date=date,
+            value=value,
+            notes=notes or "",
+        )
+        self.session.add(row)
+        return row
+
+    async def delete_room_entry(
+        self, room_habit_id: int, user_id: int, date: Date
+    ) -> None:
+        existing = await self.get_room_entry(room_habit_id, user_id, date)
+        if existing:
+            await self.session.delete(existing)
+
+    async def entries_for_room_habit_user(
+        self, room_habit_id: int, user_id: int
+    ) -> list[RoomHabitEntryRow]:
+        query = (
+            select(RoomHabitEntryRow)
+            .where(
+                RoomHabitEntryRow.room_habit_id == room_habit_id,
+                RoomHabitEntryRow.user_id == user_id,
+            )
+            .order_by(RoomHabitEntryRow.date.desc())
+        )
+        return list((await self.session.execute(query)).scalars().all())
+
+    async def all_room_entries_for_user_habits(
+        self, room_habit_ids: list[int], user_id: int
+    ) -> dict[int, list[RoomHabitEntryRow]]:
+        if not room_habit_ids:
+            return {}
+        query = (
+            select(RoomHabitEntryRow)
+            .where(
+                RoomHabitEntryRow.room_habit_id.in_(room_habit_ids),
+                RoomHabitEntryRow.user_id == user_id,
+            )
+            .order_by(RoomHabitEntryRow.date.desc())
+        )
+        rows = list((await self.session.execute(query)).scalars().all())
+        grouped: dict[int, list[RoomHabitEntryRow]] = {hid: [] for hid in room_habit_ids}
+        for r in rows:
+            grouped.setdefault(r.room_habit_id, []).append(r)
+        return grouped
+
+    async def all_room_entries_for_habits(
+        self, room_habit_ids: list[int]
+    ) -> dict[tuple[int, int], list[RoomHabitEntryRow]]:
+        if not room_habit_ids:
+            return {}
+        query = (
+            select(RoomHabitEntryRow)
+            .where(RoomHabitEntryRow.room_habit_id.in_(room_habit_ids))
+            .order_by(RoomHabitEntryRow.date.desc())
+        )
+        rows = list((await self.session.execute(query)).scalars().all())
+        grouped: dict[tuple[int, int], list[RoomHabitEntryRow]] = {}
+        for r in rows:
+            grouped.setdefault((r.room_habit_id, r.user_id), []).append(r)
+        return grouped
+

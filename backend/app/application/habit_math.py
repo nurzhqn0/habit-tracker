@@ -10,28 +10,29 @@ from app.domain.models.habit import Habit, HabitType, TargetType
 from app.domain.services.entry_list import compute_entries, get_known
 from app.domain.services.score_engine import compute_scores
 from app.domain.services.streak_engine import compute_streaks
-from app.infrastructure.db.tables import EntryRow, HabitRow, UserPreferencesRow
+from app.infrastructure.db.tables import EntryRow, HabitRow, RoomHabitRow, UserPreferencesRow
 
 
-def to_domain(row: HabitRow) -> Habit:
+def to_domain(row: HabitRow | RoomHabitRow, user_id: int | None = None) -> Habit:
     return Habit(
         id=row.id,
-        user_id=row.user_id,
-        uuid=row.uuid,
+        user_id=getattr(row, "user_id", user_id or getattr(row, "created_by", 0)),
+        uuid=getattr(row, "uuid", f"room-{row.id}"),
         name=row.name,
-        question=row.question,
-        description=row.description,
+        question=getattr(row, "question", ""),
+        description=getattr(row, "description", ""),
         type=HabitType(row.type),
         color=row.color,
-        position=row.position,
+        position=getattr(row, "position", 0),
         frequency=Frequency(row.freq_num, row.freq_den),
-        reminder_hour=row.reminder_hour,
-        reminder_min=row.reminder_min,
-        reminder_days=row.reminder_days,
+        reminder_hour=getattr(row, "reminder_hour", None),
+        reminder_min=getattr(row, "reminder_min", None),
+        reminder_days=getattr(row, "reminder_days", 127),
         target_type=TargetType(row.target_type),
         target_value=row.target_value,
         unit=row.unit,
     )
+
 
 
 def user_today(prefs: UserPreferencesRow | None) -> Date:

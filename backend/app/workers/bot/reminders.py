@@ -13,8 +13,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
-from app.infrastructure.db.tables import HabitRow, UserPreferencesRow, UserRow
-from app.infrastructure.repositories.habit_repo import EntryRepo
+from app.domain.errors import NotFoundError
+from app.infrastructure.db.tables import (
+    HabitRow,
+    RoomHabitRow,
+    RoomMemberRow,
+    UserPreferencesRow,
+    UserRow,
+)
+from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
+from app.infrastructure.repositories.room_repo import RoomRepo
 
 
 @dataclass
@@ -36,6 +44,7 @@ def _local_now(now_utc: datetime, tz_name: str) -> datetime:
 
 
 async def find_due_reminders(session: AsyncSession, now_utc: datetime) -> list[DueReminder]:
+    # 1. Personal habits
     query = (
         select(HabitRow, UserRow, UserPreferencesRow)
         .join(UserRow, HabitRow.user_id == UserRow.id)
@@ -77,4 +86,62 @@ async def find_due_reminders(session: AsyncSession, now_utc: datetime) -> list[D
                 local_date=local.date(),
             )
         )
+
+    # 2. Room habits
+    room_query = (
+        select(RoomHabitRow, RoomMemberRow, UserRow, UserPreferencesRow)
+        .join(RoomMemberRow, RoomHabitRow.room_id == RoomMemberRow.room_id)
+        .join(UserRow, RoomMemberRow.user_id == UserRow.id)
+        .join(UserPreferencesRow, UserPreferencesRow.user_id == UserRow.id)
+        .where(
+            RoomHabitRow.reminder_hour.is_not(None),
+            UserRow.bot_linked.is_(True),
+            UserPreferencesRow.reminders_enabled.is_(True),
+        )
+    )
+    room_rows = (await session.execute(room_query)).all()
+    room_repo = RoomRepo(session)
+    habit_repo = HabitRepo(session)
+
+    for room_habit_row, membership, user_row, prefs in room_rows:
+        local = _local_now(now_utc, prefs.timezone)
+        if room_habit_row.reminder_hour != local.hour or (room_habit_row.reminder_min or 0) != local.minute:
+            continue
+        if not (room_habit_row.reminder_days >> local.weekday()) & 1:
+            continue
+
+        # Check if already completed today
+        link = await room_repo.link_for_user(room_habit_row.id, user_row.id)
+        if link is not None:
+            try:
+                p_habit_row = await habit_repo.get_owned(link.habit_id, user_row.id)
+                p_habit = habit_math.to_domain(p_habit_row)
+                p_entry_rows = await entry_repo.all_for_habit(p_habit_row.id)
+                computed = habit_math.computed_entries_for(p_habit, p_entry_rows)
+                today_entry = computed.get(local.date())
+                if today_entry is not None and today_entry.value > 0:
+                    continue
+            except NotFoundError:
+                pass
+        else:
+            domain_habit = habit_math.to_domain(room_habit_row)
+            r_entries = await room_repo.entries_for_room_habit_user(room_habit_row.id, user_row.id)
+            computed = habit_math.computed_entries_for(domain_habit, r_entries)
+            today_entry = computed.get(local.date())
+            if today_entry is not None and today_entry.value > 0:
+                continue
+
+        due.append(
+            DueReminder(
+                telegram_id=user_row.telegram_id,
+                user_id=user_row.id,
+                habit_id=room_habit_row.id,
+                habit_name=room_habit_row.name,
+                question=room_habit_row.question or f"Did you complete {room_habit_row.name} today?",
+                is_numerical=room_habit_row.type == 1,
+                local_date=local.date(),
+            )
+        )
+
     return due
+

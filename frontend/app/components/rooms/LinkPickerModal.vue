@@ -30,9 +30,9 @@ async function link(habitId: number | null) {
   try {
     await store.link(item.value.habit.id, habitId);
     item.value = null;
-    toast.add({ title: "Habit linked", color: "success" });
+    toast.add({ title: "Personal habit attached", color: "success" });
   } catch (error: any) {
-    const detail = error?.data?.detail ?? "Could not link habit";
+    const detail = error?.data?.detail ?? "Could not attach habit";
     toast.add({ title: detail, color: "error" });
   } finally {
     busy.value = false;
@@ -49,7 +49,7 @@ function linkTypeLabel(picked: RoomHabitWithLink): string {
 <template>
   <UModal
     :open="!!item"
-    :title="`Link a habit to “${item?.habit.name}”`"
+    :title="`Attach personal habit to “${item?.habit.name}”`"
     @update:open="item = null"
   >
     <template #body>
@@ -58,38 +58,49 @@ function linkTypeLabel(picked: RoomHabitWithLink): string {
           {{ linkTypeLabel(item) }}
         </UBadge>
 
-        <UButton
-          icon="i-lucide-plus"
-          :label="`Create “${item?.habit.name}” from template`"
-          variant="subtle"
-          block
-          :loading="busy"
-          @click="link(null)"
-        />
+        <p class="text-muted text-xs">
+          Attaching lets you log check-ins from your personal habits page.
+          Entries sync automatically between your personal page and this room.
+        </p>
 
         <template v-if="myHabits.length">
-          <p class="text-dimmed text-xs tracking-wide uppercase">
-            or link an existing habit
+          <p class="text-dimmed text-xs font-semibold tracking-wide uppercase">
+            Select an existing personal habit
           </p>
-          <UButton
-            v-for="habit in myHabits"
-            :key="habit.id"
-            color="neutral"
-            variant="outline"
-            block
-            :loading="busy"
-            @click="link(habit.id)"
-          >
-            <span
-              class="size-2.5 shrink-0 rounded-full"
-              :style="{ backgroundColor: paletteColor(habit.color) }"
-            />
-            <span class="truncate">{{ habit.name }}</span>
-          </UButton>
+          <div class="flex flex-col gap-2">
+            <UButton
+              v-for="habit in myHabits"
+              :key="habit.id"
+              color="neutral"
+              variant="outline"
+              block
+              :loading="busy"
+              @click="link(habit.id)"
+            >
+              <span
+                class="size-2.5 shrink-0 rounded-full"
+                :style="{ backgroundColor: paletteColor(habit.color) }"
+              />
+              <span class="truncate">{{ habit.name }}</span>
+            </UButton>
+          </div>
         </template>
         <p v-else class="text-muted text-xs">
-          No compatible habits to link — create one from the template above.
+          No existing personal habits of matching type found.
         </p>
+
+        <div class="border-default border-t pt-3">
+          <UButton
+            icon="i-lucide-plus"
+            :label="`Create “${item?.habit.name}” in personal habits`"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            block
+            :loading="busy"
+            @click="link(null)"
+          />
+        </div>
       </div>
     </template>
   </UModal>

@@ -1,22 +1,86 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from "@nuxt/ui";
 import type { RoomHabitWithLink } from "~~/shared/types/rooms";
+import type { Preferences } from "~~/shared/types/api";
+import { apiFetch } from "~/services/api/client";
+import {
+  lastNDateKeys,
+  todayKey,
+  weekdayShort,
+  dayOfMonth,
+} from "~/composables/useDates";
 import { paletteColor } from "~/composables/usePalette";
 
 const store = useRoomStore();
 const toast = useToast();
+
+const prefs = ref<Preferences | null>(null);
+const period = ref<"week" | "month">("week");
+const periodItems = [
+  { label: "Week", value: "week" },
+  { label: "Month", value: "month" },
+];
+const dayCount = computed(() => (period.value === "week" ? 7 : 31));
+const days = computed(() => lastNDateKeys(dayCount.value)); // newest first
+const today = todayKey();
 
 const formOpen = ref(false);
 const editing = ref<RoomHabitWithLink | null>(null);
 const linkPickerFor = ref<RoomHabitWithLink | null>(null);
 const deleteFor = ref<RoomHabitWithLink | null>(null);
 
+async function loadRange() {
+  const range = days.value;
+  await store.setRange(range[range.length - 1]!, range[0]!);
+}
+
+onMounted(async () => {
+  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(
+    () => null,
+  );
+  await loadRange().catch(() =>
+    toast.add({ title: "Could not load room habits", color: "error" }),
+  );
+});
+
+watch(period, () => {
+  loadRange().catch(() =>
+    toast.add({ title: "Could not load room habits", color: "error" }),
+  );
+});
+
 function openHabitForm(item?: RoomHabitWithLink) {
   editing.value = item ?? null;
   formOpen.value = true;
 }
 
+async function onToggle(item: RoomHabitWithLink, date: string) {
+  try {
+    await store.toggle(item.habit.id, date);
+  } catch {
+    toast.add({ title: "Could not save entry", color: "error" });
+  }
+}
+
+async function onSetValue(
+  item: RoomHabitWithLink,
+  date: string,
+  value: number,
+) {
+  try {
+    await store.setValue(item.habit.id, date, value);
+  } catch {
+    toast.add({ title: "Could not save entry", color: "error" });
+  }
+}
+
 async function unlink(item: RoomHabitWithLink) {
-  await store.unlink(item.habit.id);
+  try {
+    await store.unlink(item.habit.id);
+    toast.add({ title: "Habit detached from room", color: "success" });
+  } catch {
+    toast.add({ title: "Could not detach habit", color: "error" });
+  }
 }
 
 async function deleteHabit() {
@@ -24,16 +88,73 @@ async function deleteHabit() {
   try {
     await store.deleteHabit(deleteFor.value.habit.id);
     deleteFor.value = null;
+    toast.add({ title: "Room habit deleted", color: "success" });
   } catch {
     toast.add({ title: "Could not delete room habit", color: "error" });
   }
+}
+
+function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
+  const sections: DropdownMenuItem[][] = [];
+
+  const attachSection: DropdownMenuItem[] = [];
+  if (item.linked_habit_id) {
+    attachSection.push({
+      label: "My personal habit",
+      icon: "i-lucide-chart-line",
+      to: `/app/habits/${item.linked_habit_id}`,
+    });
+    attachSection.push({
+      label: "Detach personal habit",
+      icon: "i-lucide-unlink",
+      onSelect: () => unlink(item),
+    });
+  } else {
+    attachSection.push({
+      label: "Attach personal habit",
+      icon: "i-lucide-link",
+      onSelect: () => {
+        linkPickerFor.value = item;
+      },
+    });
+  }
+  sections.push(attachSection);
+
+  if (store.isAdmin) {
+    sections.push([
+      {
+        label: "Edit room habit",
+        icon: "i-lucide-pencil",
+        onSelect: () => openHabitForm(item),
+      },
+      {
+        label: "Delete room habit",
+        icon: "i-lucide-trash-2",
+        color: "error",
+        onSelect: () => {
+          deleteFor.value = item;
+        },
+      },
+    ]);
+  }
+
+  return sections;
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3 pt-4">
-    <div v-if="store.isAdmin" class="flex justify-end">
+    <!-- Header Controls -->
+    <div class="flex items-center justify-between gap-2">
+      <USelect
+        v-model="period"
+        :items="periodItems"
+        size="sm"
+        class="w-24"
+        aria-label="Period"
+      />
       <UButton
+        v-if="store.isAdmin"
         icon="i-lucide-plus"
         label="Add room habit"
         size="sm"
@@ -41,101 +162,159 @@ async function deleteHabit() {
       />
     </div>
 
-    <p
+    <!-- Empty State -->
+    <div
       v-if="store.habits.length === 0"
-      class="text-muted py-10 text-center text-sm"
+      class="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center"
     >
-      No room habits yet.{{
-        store.isAdmin ? " Add one so members can link their habits." : ""
-      }}
-    </p>
+      <UIcon name="i-lucide-sprout" class="text-muted size-10" />
+      <p class="text-highlighted text-lg font-semibold">No room habits yet</p>
+      <p class="text-muted text-sm">
+        {{
+          store.isAdmin
+            ? "Create a room habit to start tracking habits with room members."
+            : "The room admin has not created any habits yet."
+        }}
+      </p>
+      <UButton
+        v-if="store.isAdmin"
+        icon="i-lucide-plus"
+        label="Create room habit"
+        @click="openHabitForm()"
+      />
+    </div>
 
-    <UCard v-for="item in store.habits" :key="item.habit.id">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <span
-            class="size-3 shrink-0 rounded-full"
-            :style="{ backgroundColor: paletteColor(item.habit.color) }"
-          />
-          <div>
-            <p class="text-highlighted font-medium">
-              {{ item.habit.name }}
-            </p>
-            <p class="text-muted text-xs">
-              {{ item.members_linked }} member{{
-                item.members_linked === 1 ? "" : "s"
-              }}
-              linked
-              <template v-if="item.habit.type === 1">
-                ·
-                {{ item.habit.target_type === 0 ? "at least" : "at most" }}
-                {{ item.habit.target_value }} {{ item.habit.unit }}
-              </template>
-            </p>
-          </div>
+    <!-- Interactive Habits Grid -->
+    <div v-else class="flex w-full items-start">
+      <!-- LEFT COLUMN -->
+      <div
+        class="bg-default border-default z-10 w-44 shrink-0 border-r sm:w-52"
+      >
+        <!-- Header Left -->
+        <div
+          class="border-default flex h-12 items-center gap-1 border-b pb-2 sm:gap-2"
+        >
+          <div class="w-6 shrink-0" />
+          <div class="flex-1" />
         </div>
-        <div class="flex items-center gap-2">
-          <template v-if="item.linked_habit_id">
-            <UButton
-              :to="`/app/habits/${item.linked_habit_id}`"
-              size="sm"
-              variant="subtle"
-              icon="i-lucide-chart-line"
-              label="My habit"
-            />
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-unlink"
-              aria-label="Unlink"
-              @click="unlink(item)"
-            />
-          </template>
-          <UButton
-            v-else
-            size="sm"
-            icon="i-lucide-link"
-            label="Link my habit"
-            @click="
-              () => {
-                linkPickerFor = item;
-              }
-            "
+
+        <!-- Room Habits List -->
+        <div
+          v-for="item in store.habits"
+          :key="item.habit.id"
+          data-testid="room-habit-row"
+          class="border-default bg-default flex h-14 items-center gap-1 border-b pr-1 sm:gap-2 sm:pr-2"
+        >
+          <div class="w-4 shrink-0" />
+          <HabitScoreRing
+            :score="item.score"
+            :color="paletteColor(item.habit.color)"
           />
-          <template v-if="store.isAdmin">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span
+                class="size-2 shrink-0 rounded-full"
+                :style="{ backgroundColor: paletteColor(item.habit.color) }"
+              />
+              <p
+                class="truncate text-sm font-medium"
+                :style="{ color: paletteColor(item.habit.color) }"
+              >
+                {{ item.habit.name }}
+              </p>
+            </div>
+            <div class="text-muted flex items-center gap-1.5 text-[11px]">
+              <span v-if="item.streak > 1" class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-flame" class="size-3 text-amber-500" />
+                {{ item.streak }}d
+              </span>
+              <span v-if="item.habit.type === 1">
+                {{ item.habit.target_type === 0 ? "≥" : "≤" }}
+                {{ item.habit.target_value }} {{ item.habit.unit }}
+              </span>
+              <span
+                v-if="item.linked_habit_id"
+                class="text-primary flex items-center gap-0.5"
+                title="Attached to personal habit"
+              >
+                <UIcon name="i-lucide-link-2" class="size-3" />
+                Attached
+              </span>
+            </div>
+          </div>
+
+          <UDropdownMenu :items="habitMenu(item)">
             <UButton
-              size="sm"
+              icon="i-lucide-ellipsis-vertical"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-pencil"
-              aria-label="Edit room habit"
-              @click="openHabitForm(item)"
+              size="xs"
+              aria-label="Habit options"
             />
-            <UButton
-              size="sm"
-              color="error"
-              variant="ghost"
-              icon="i-lucide-trash-2"
-              aria-label="Delete room habit"
-              @click="
-                () => {
-                  deleteFor = item;
-                }
-              "
-            />
-          </template>
+          </UDropdownMenu>
         </div>
       </div>
-    </UCard>
 
+      <!-- RIGHT COLUMN: Interactive Dates Grid -->
+      <div class="flex-1 overflow-x-auto pb-4">
+        <div class="w-full min-w-max">
+          <!-- Date Headers -->
+          <div
+            class="border-default flex h-12 w-full items-center justify-start gap-2 border-b px-2 pb-2"
+          >
+            <div
+              v-for="date in days"
+              :key="date"
+              class="text-muted w-9 text-center text-[10px] leading-tight uppercase"
+            >
+              <div>{{ weekdayShort(date) }}</div>
+              <div
+                class="font-semibold"
+                :class="date === today ? 'text-primary font-bold' : ''"
+              >
+                {{ dayOfMonth(date) }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Cells Grid -->
+          <div
+            v-for="item in store.habits"
+            :key="item.habit.id"
+            class="border-default flex h-14 w-full items-center justify-start gap-2 border-b px-2"
+          >
+            <template v-for="date in days" :key="date">
+              <HabitNumberCell
+                v-if="item.habit.type === 1"
+                :value="item.entries[date]"
+                :target-value="item.habit.target_value"
+                :target-type="item.habit.target_type"
+                :color="paletteColor(item.habit.color)"
+                :unit="item.habit.unit"
+                @save="(val) => onSetValue(item, date, val)"
+              />
+              <HabitCheckmarkCell
+                v-else
+                :value="item.entries[date]"
+                :color="paletteColor(item.habit.color)"
+                :show-question-marks="prefs?.show_question_marks ?? false"
+                @toggle="() => onToggle(item, date)"
+              />
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Modals -->
     <RoomsHabitModal v-model:open="formOpen" :item="editing" />
     <RoomsLinkPickerModal v-model="linkPickerFor" />
     <ConfirmModal
       :open="!!deleteFor"
       :title="`Delete “${deleteFor?.habit.name}”?`"
-      description="Members' personal habits are kept, but unlinked from this room."
-      confirm-label="Delete habit"
+      description="The room habit and all its entries will be removed for every member. This cannot be undone."
+      confirm-label="Delete room habit"
       confirm-icon="i-lucide-trash-2"
       @update:open="deleteFor = null"
       @confirm="deleteHabit"

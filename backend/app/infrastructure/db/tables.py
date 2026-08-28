@@ -133,10 +133,15 @@ class RoomHabitRow(Base):
     color: Mapped[int] = mapped_column(Integer, default=8)
     freq_num: Mapped[int] = mapped_column(Integer, default=1)
     freq_den: Mapped[int] = mapped_column(Integer, default=1)
+    reminder_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reminder_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reminder_days: Mapped[int] = mapped_column(Integer, default=127)
+    question: Mapped[str] = mapped_column(Text, default="")
     target_type: Mapped[int] = mapped_column(Integer, default=0)
     target_value: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
 
 
 class HabitLinkRow(Base):
@@ -153,6 +158,22 @@ class HabitLinkRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class RoomHabitEntryRow(Base):
+    __tablename__ = "room_habit_entries"
+    __table_args__ = (
+        UniqueConstraint("room_habit_id", "user_id", "date", name="uq_room_habit_entries_habit_user_date"),
+        Index("ix_room_habit_entries_user_habit_date", "user_id", "room_habit_id", "date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_habit_id: Mapped[int] = mapped_column(ForeignKey("room_habits.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    date: Mapped[date] = mapped_column(Date)
+    value: Mapped[int] = mapped_column(Integer)  # UNKNOWN=-1 NO=0 YES_AUTO=1 YES_MANUAL=2 SKIP=3; numeric x1000
+    notes: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class ActivityEventRow(Base):
     __tablename__ = "activity_events"
     __table_args__ = (Index("ix_activity_events_room_id_id", "room_id", "id"),)
@@ -167,3 +188,4 @@ class ActivityEventRow(Base):
     entry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     value: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+

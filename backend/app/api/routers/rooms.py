@@ -1,9 +1,12 @@
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep, SettingsDep
+from app.api.schemas.habits import EntryChangeOut, EntryUpsert
+
 from app.api.schemas.rooms import (
     FeedEventOut,
     InviteByUsernameOut,
@@ -137,32 +140,98 @@ async def create_room_habit(
 
 @router.get("/{room_id}/habits", response_model=list[RoomHabitWithLinkOut])
 async def room_habits(
-    room_id: int, user: CurrentUserDep, session: SessionDep
+    room_id: int,
+    user: CurrentUserDep,
+    session: SessionDep,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
 ) -> list[RoomHabitWithLinkOut]:
-    await rooms_uc._require_member(session, room_id, user.id)
-    repo = RoomRepo(session)
-    habits = await repo.room_habits(room_id)
-    links = await repo.links_for_room_habits([h.id for h in habits])
+    if to_date is None:
+        to_date = date.today()
+    if from_date is None:
+        from_date = to_date - timedelta(days=6)
+    items = await rooms_uc.get_room_habits_overview(session, user.id, room_id, from_date, to_date)
     return [
         RoomHabitWithLinkOut(
-            habit=RoomHabitOut.model_validate(h),
-            linked_habit_id=next(
-                (link.habit_id for link in links if link.room_habit_id == h.id and link.user_id == user.id),
-                None,
-            ),
-            members_linked=sum(1 for link in links if link.room_habit_id == h.id),
+            habit=RoomHabitOut.model_validate(item.habit),
+            linked_habit_id=item.linked_habit_id,
+            linked_habit_name=item.linked_habit_name,
+            members_linked=item.members_linked,
+            score=item.score,
+            streak=item.streak,
+            entries=item.entries,
+            notes=item.notes,
         )
-        for h in habits
+        for item in items
     ]
+
+
+@router.post("/{room_id}/habits/{room_habit_id}/entries/{entry_date}/toggle", response_model=EntryChangeOut)
+async def toggle_room_entry(
+    room_id: int,
+    room_habit_id: int,
+    entry_date: date,
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> EntryChangeOut:
+    change = await rooms_uc.toggle_room_habit_entry(session, user.id, room_id, room_habit_id, entry_date)
+    return EntryChangeOut(
+        value=change.value,
+        score=change.score,
+        streak=change.streak,
+        entries=change.entries,
+    )
+
+
+@router.put("/{room_id}/habits/{room_habit_id}/entries/{entry_date}", response_model=EntryChangeOut)
+async def upsert_room_entry(
+    room_id: int,
+    room_habit_id: int,
+    entry_date: date,
+    body: EntryUpsert,
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> EntryChangeOut:
+    change = await rooms_uc.upsert_room_habit_entry(
+        session, user.id, room_id, room_habit_id, entry_date, body.value, body.notes
+    )
+    return EntryChangeOut(
+        value=change.value,
+        score=change.score,
+        streak=change.streak,
+        entries=change.entries,
+    )
+
+
+@router.delete("/{room_id}/habits/{room_habit_id}/entries/{entry_date}", response_model=EntryChangeOut)
+async def delete_room_entry(
+    room_id: int,
+    room_habit_id: int,
+    entry_date: date,
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> EntryChangeOut:
+    change = await rooms_uc.delete_room_habit_entry(session, user.id, room_id, room_habit_id, entry_date)
+    return EntryChangeOut(
+        value=change.value,
+        score=change.score,
+        streak=change.streak,
+        entries=change.entries,
+    )
 
 
 @router.patch("/{room_id}/habits/{room_habit_id}", response_model=RoomHabitOut)
 async def update_room_habit(
     room_id: int, room_habit_id: int, body: RoomHabitPatch, user: CurrentUserDep, session: SessionDep
 ) -> RoomHabitOut:
+    fields = body.model_dump(exclude_none=True, exclude={"clear_reminder"})
+    if body.clear_reminder:
+        fields["reminder_hour"] = None
+        fields["reminder_min"] = None
     return await rooms_uc.update_room_habit(
-        session, user.id, room_id, room_habit_id, body.model_dump(exclude_none=True)
+        session, user.id, room_id, room_habit_id, fields
     )
+
 
 
 @router.delete("/{room_id}/habits/{room_habit_id}", status_code=204)
@@ -185,6 +254,7 @@ async def unlink_habit(
     room_id: int, room_habit_id: int, user: CurrentUserDep, session: SessionDep
 ) -> None:
     await rooms_uc.unlink_habit(session, user.id, room_id, room_habit_id)
+
 
 
 @router.get("/{room_id}/leaderboard", response_model=list[LeaderboardRowOut])

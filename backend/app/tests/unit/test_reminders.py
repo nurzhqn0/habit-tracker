@@ -91,3 +91,46 @@ async def test_skip_entry_counts_as_handled(session_factory):
         await session.commit()
         due = await find_due_reminders(session, NOW)
     assert due == []
+
+
+async def test_room_habit_reminders(session_factory):
+    from app.infrastructure.db.tables import RoomHabitEntryRow, RoomHabitRow, RoomMemberRow, RoomRow
+
+    async with session_factory() as session:
+        owner = UserRow(telegram_id=101, first_name="Owner", bot_linked=True)
+        member = UserRow(telegram_id=102, first_name="Member", bot_linked=True)
+        session.add_all([owner, member])
+        await session.flush()
+        session.add_all([
+            UserPreferencesRow(user_id=owner.id, timezone="UTC", reminders_enabled=True),
+            UserPreferencesRow(user_id=member.id, timezone="UTC", reminders_enabled=True),
+        ])
+        room = RoomRow(name="Squad", owner_id=owner.id, invite_code="code")
+        session.add(room)
+        await session.flush()
+        session.add_all([
+            RoomMemberRow(room_id=room.id, user_id=owner.id, role="owner"),
+            RoomMemberRow(room_id=room.id, user_id=member.id, role="member"),
+        ])
+        rh = RoomHabitRow(
+            room_id=room.id,
+            created_by=owner.id,
+            name="Daily Standup",
+            question="Attended standup?",
+            reminder_hour=9,
+            reminder_min=0,
+            reminder_days=127,
+        )
+        session.add(rh)
+        await session.flush()
+        # Member already completed it directly in the room
+        session.add(RoomHabitEntryRow(room_habit_id=rh.id, user_id=member.id, date=NOW.date(), value=2))
+        await session.commit()
+
+        due = await find_due_reminders(session, NOW)
+    # Only owner is due because member completed today!
+    assert len(due) == 1
+    assert due[0].telegram_id == 101
+    assert due[0].habit_name == "Daily Standup"
+    assert due[0].question == "Attended standup?"
+

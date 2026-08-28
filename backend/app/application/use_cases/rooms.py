@@ -5,13 +5,16 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
+from app.application.use_cases import entries as entries_uc
 from app.application.use_cases import habits as habits_uc
 from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.domain.models.entry import SKIP, YES_MANUAL
+from app.domain.models.entry import SKIP, UNKNOWN, YES_MANUAL, next_toggle_value
 from app.infrastructure.db.tables import HabitLinkRow, HabitRow, RoomHabitRow, RoomRow
+
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
 from app.infrastructure.repositories.room_repo import RoomRepo, generate_invite_code
 from app.infrastructure.repositories.user_repo import UserRepo
+
 
 ROOM_HABIT_FIELDS = {
     "name", "description", "type", "color", "freq_num", "freq_den",
@@ -222,6 +225,227 @@ async def delete_room_habit(session: AsyncSession, user_id: int, room_id: int, r
     await session.commit()
 
 
+@dataclass
+class RoomHabitOverviewItem:
+    habit: RoomHabitRow
+    score: float
+    streak: int
+    entries: dict[Date, int]
+    notes: dict[Date, str]
+    linked_habit_id: int | None = None
+    linked_habit_name: str | None = None
+    members_linked: int = 0
+
+
+async def get_room_habits_overview(
+    session: AsyncSession,
+    user_id: int,
+    room_id: int,
+    from_date: Date,
+    to_date: Date,
+) -> list[RoomHabitOverviewItem]:
+    await _require_member(session, room_id, user_id)
+    repo = RoomRepo(session)
+    room_habits = await repo.room_habits(room_id)
+    if not room_habits:
+        return []
+
+    room_habit_ids = [h.id for h in room_habits]
+    links = await repo.links_for_room_habits(room_habit_ids)
+    user_links = {link.room_habit_id: link for link in links if link.user_id == user_id}
+    members_linked_counts = {
+        hid: sum(1 for link_obj in links if link_obj.room_habit_id == hid) for hid in room_habit_ids
+    }
+
+    user_room_entries = await repo.all_room_entries_for_user_habits(room_habit_ids, user_id)
+
+    habit_repo = HabitRepo(session)
+    entry_repo = EntryRepo(session)
+    prefs = await UserRepo(session).get_or_create_preferences(user_id)
+    today = habit_math.user_today(prefs)
+
+    items: list[RoomHabitOverviewItem] = []
+    for rh in room_habits:
+        link = user_links.get(rh.id)
+        if link is not None:
+            try:
+                habit_row = await habit_repo.get_owned(link.habit_id, user_id)
+                domain_habit = habit_math.to_domain(habit_row)
+                entry_rows = await entry_repo.all_for_habit(habit_row.id)
+                computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+                score = habit_math.score_on(domain_habit, computed, today)
+                streak = habit_math.current_streak(domain_habit, computed, today)
+                notes_dict = {
+                    r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+                }
+                items.append(
+                    RoomHabitOverviewItem(
+                        habit=rh,
+                        score=score,
+                        streak=streak,
+                        entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                        notes=notes_dict,
+                        linked_habit_id=habit_row.id,
+                        linked_habit_name=habit_row.name,
+                        members_linked=members_linked_counts.get(rh.id, 0),
+                    )
+                )
+                continue
+            except NotFoundError:
+                pass
+
+        # Direct in-room habit
+        domain_habit = habit_math.to_domain(rh)
+        entry_rows = user_room_entries.get(rh.id, [])
+        computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+        score = habit_math.score_on(domain_habit, computed, today)
+        streak = habit_math.current_streak(domain_habit, computed, today)
+        notes_dict = {
+            r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+        }
+        items.append(
+            RoomHabitOverviewItem(
+                habit=rh,
+                score=score,
+                streak=streak,
+                entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                notes=notes_dict,
+                linked_habit_id=None,
+                linked_habit_name=None,
+                members_linked=members_linked_counts.get(rh.id, 0),
+            )
+        )
+
+    return items
+
+
+async def toggle_room_habit_entry(
+    session: AsyncSession, user_id: int, room_id: int, room_habit_id: int, date: Date
+) -> entries_uc.EntryChange:
+    await _require_member(session, room_id, user_id)
+    repo = RoomRepo(session)
+    room_habit = await repo.get_room_habit(room_id, room_habit_id)
+    link = await repo.link_for_user(room_habit_id, user_id)
+    if link is not None:
+        return await entries_uc.toggle_entry(session, user_id, link.habit_id, date)
+
+    if room_habit.type != 0:
+        raise ValidationError("Toggle applies only to yes/no habits; use PUT for numerical")
+
+    habit = habit_math.to_domain(room_habit)
+    prefs = await UserRepo(session).get_or_create_preferences(user_id)
+    entry_rows = await repo.entries_for_room_habit_user(room_habit_id, user_id)
+    computed = habit_math.computed_entries_for(habit, entry_rows)
+
+    current = computed[date].value if date in computed else UNKNOWN
+    next_value = next_toggle_value(current, prefs.skip_days_enabled, prefs.show_question_marks)
+
+    existing = await repo.get_room_entry(room_habit_id, user_id, date)
+    if next_value == UNKNOWN and not (existing and existing.notes):
+        await repo.delete_room_entry(room_habit_id, user_id, date)
+    else:
+        await repo.upsert_room_entry(room_habit_id, user_id, date, next_value)
+
+    if next_value != SKIP and _is_success(room_habit, next_value) and not _is_success(room_habit, current):
+        await repo.add_event(
+            room_id, user_id, "entry_completed",
+            room_habit_id=room_habit.id, entry_date=date, value=next_value,
+        )
+
+    await session.commit()
+
+    refreshed_rows = await repo.entries_for_room_habit_user(room_habit_id, user_id)
+    refreshed_computed = habit_math.computed_entries_for(habit, refreshed_rows)
+    today = habit_math.user_today(prefs)
+    score = habit_math.score_on(habit, refreshed_computed, today)
+    streak = habit_math.current_streak(habit, refreshed_computed, today)
+    return entries_uc.EntryChange(
+        value=next_value,
+        score=score,
+        streak=streak,
+        entries={d: e.value for d, e in refreshed_computed.items()},
+    )
+
+
+async def upsert_room_habit_entry(
+    session: AsyncSession,
+    user_id: int,
+    room_id: int,
+    room_habit_id: int,
+    date: Date,
+    value: int,
+    notes: str | None = None,
+) -> entries_uc.EntryChange:
+    await _require_member(session, room_id, user_id)
+    repo = RoomRepo(session)
+    room_habit = await repo.get_room_habit(room_id, room_habit_id)
+    link = await repo.link_for_user(room_habit_id, user_id)
+    if link is not None:
+        return await entries_uc.upsert_entry(session, user_id, link.habit_id, date, value, notes)
+
+    if room_habit.type == 0 and value not in (-1, 0, 1, 2, 3):
+        raise ValidationError("Invalid value for a yes/no habit")
+    if room_habit.type == 1 and value < -1:
+        raise ValidationError("Invalid value for a numerical habit")
+
+    existing = await repo.get_room_entry(room_habit_id, user_id, date)
+    previous_value = existing.value if existing else UNKNOWN
+    if value == UNKNOWN and not notes:
+        await repo.delete_room_entry(room_habit_id, user_id, date)
+    else:
+        await repo.upsert_room_entry(room_habit_id, user_id, date, value, notes or "")
+
+    if value != SKIP and _is_success(room_habit, value) and not _is_success(room_habit, previous_value):
+        await repo.add_event(
+            room_id, user_id, "entry_completed",
+            room_habit_id=room_habit.id, entry_date=date, value=value,
+        )
+
+    await session.commit()
+
+    habit = habit_math.to_domain(room_habit)
+    prefs = await UserRepo(session).get_or_create_preferences(user_id)
+    today = habit_math.user_today(prefs)
+    refreshed_rows = await repo.entries_for_room_habit_user(room_habit_id, user_id)
+    refreshed_computed = habit_math.computed_entries_for(habit, refreshed_rows)
+    score = habit_math.score_on(habit, refreshed_computed, today)
+    streak = habit_math.current_streak(habit, refreshed_computed, today)
+    return entries_uc.EntryChange(
+        value=value,
+        score=score,
+        streak=streak,
+        entries={d: e.value for d, e in refreshed_computed.items()},
+    )
+
+
+async def delete_room_habit_entry(
+    session: AsyncSession, user_id: int, room_id: int, room_habit_id: int, date: Date
+) -> entries_uc.EntryChange:
+    await _require_member(session, room_id, user_id)
+    repo = RoomRepo(session)
+    room_habit = await repo.get_room_habit(room_id, room_habit_id)
+    link = await repo.link_for_user(room_habit_id, user_id)
+    if link is not None:
+        return await entries_uc.delete_entry(session, user_id, link.habit_id, date)
+
+    await repo.delete_room_entry(room_habit_id, user_id, date)
+    await session.commit()
+
+    habit = habit_math.to_domain(room_habit)
+    prefs = await UserRepo(session).get_or_create_preferences(user_id)
+    today = habit_math.user_today(prefs)
+    refreshed_rows = await repo.entries_for_room_habit_user(room_habit_id, user_id)
+    refreshed_computed = habit_math.computed_entries_for(habit, refreshed_rows)
+    score = habit_math.score_on(habit, refreshed_computed, today)
+    streak = habit_math.current_streak(habit, refreshed_computed, today)
+    return entries_uc.EntryChange(
+        value=UNKNOWN,
+        score=score,
+        streak=streak,
+        entries={d: e.value for d, e in refreshed_computed.items()},
+    )
+
+
 async def link_habit(
     session: AsyncSession, user_id: int, room_id: int, room_habit_id: int, habit_id: int | None
 ) -> HabitRow:
@@ -233,6 +457,9 @@ async def link_habit(
     if await repo.link_for_user(room_habit_id, user_id) is not None:
         raise ConflictError("You already linked a habit to this room habit")
 
+    entry_repo = EntryRepo(session)
+    room_entries = await repo.entries_for_room_habit_user(room_habit_id, user_id)
+
     if habit_id is not None:
         habit = await HabitRepo(session).get_owned(habit_id, user_id)
         if habit.type != room_habit.type:
@@ -240,6 +467,11 @@ async def link_habit(
         existing_link = await repo.link_for_habit(habit.id)
         if existing_link is not None:
             raise ConflictError("This habit is already linked to a room habit")
+        personal_entries = {r.date: r for r in await entry_repo.all_for_habit(habit.id)}
+        for rentry in room_entries:
+            if rentry.date not in personal_entries:
+                await entry_repo.upsert(habit.id, rentry.date, rentry.value, rentry.notes)
+            await repo.delete_room_entry(room_habit_id, user_id, rentry.date)
     else:
         habit = await HabitRepo(session).create(
             user_id,
@@ -253,6 +485,9 @@ async def link_habit(
             target_value=room_habit.target_value,
             unit=room_habit.unit,
         )
+        for rentry in room_entries:
+            await entry_repo.upsert(habit.id, rentry.date, rentry.value, rentry.notes)
+            await repo.delete_room_entry(room_habit_id, user_id, rentry.date)
 
     session.add(HabitLinkRow(room_habit_id=room_habit_id, habit_id=habit.id, user_id=user_id))
     await repo.add_event(room_id, user_id, "habit_linked", room_habit_id=room_habit_id)
@@ -266,8 +501,15 @@ async def unlink_habit(session: AsyncSession, user_id: int, room_id: int, room_h
     link = await repo.link_for_user(room_habit_id, user_id)
     if link is None:
         raise NotFoundError("No linked habit")
+
+    entry_repo = EntryRepo(session)
+    personal_entries = await entry_repo.all_for_habit(link.habit_id)
+    for pentry in personal_entries:
+        await repo.upsert_room_entry(room_habit_id, user_id, pentry.date, pentry.value, pentry.notes)
+
     await session.delete(link)
     await session.commit()
+
 
 
 @dataclass
@@ -282,7 +524,7 @@ class LeaderboardRow:
     linked_habits: int
 
 
-def _is_success(habit_row: HabitRow, value: int) -> bool:
+def _is_success(habit_row: HabitRow | RoomHabitRow, value: int) -> bool:
     if habit_row.type == 1:
         if habit_row.target_type == 0:
             return value / 1000.0 >= habit_row.target_value
@@ -305,12 +547,13 @@ async def leaderboard(
             raise ForbiddenError("The leaderboard is hidden in this room")
     members = await repo.members_with_users(room_id)
     room_habits = await repo.room_habits(room_id)
-    room_habit_by_id = {rh.id: rh for rh in room_habits}
-    links = await repo.links_for_room_habits([rh.id for rh in room_habits])
+    room_habit_ids = [rh.id for rh in room_habits]
+    links = await repo.links_for_room_habits(room_habit_ids)
     links_by_user: dict[int, list[HabitLinkRow]] = {}
     for link in links:
         links_by_user.setdefault(link.user_id, []).append(link)
 
+    room_entries_by_habit_user = await repo.all_room_entries_for_habits(room_habit_ids)
     habit_repo = HabitRepo(session)
     entry_repo = EntryRepo(session)
     user_repo = UserRepo(session)
@@ -332,17 +575,27 @@ async def leaderboard(
         best_streak = 0
         completions = 0
         user_links = links_by_user.get(user.id, [])
+        user_link_by_rh = {link_obj.room_habit_id: link_obj for link_obj in user_links}
         joined = membership.joined_at.date()
 
-        for link in user_links:
-            try:
-                habit_row = await habit_repo.get_owned(link.habit_id, user.id)
-            except NotFoundError:
-                continue
-            habit = habit_math.to_domain(habit_row)
-            entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
+
+        for room_habit in room_habits:
+            link = user_link_by_rh.get(room_habit.id)
+            if link is not None:
+                try:
+                    habit_row = await habit_repo.get_owned(link.habit_id, user.id)
+                    habit = habit_math.to_domain(habit_row)
+                    entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
+                except NotFoundError:
+                    continue
+            else:
+                habit = habit_math.to_domain(room_habit)
+                entry_rows = [
+                    r for r in room_entries_by_habit_user.get((room_habit.id, user.id), [])
+                    if r.date >= joined
+                ]
+
             computed = habit_math.computed_entries_for(habit, entry_rows)
-            room_habit = room_habit_by_id[link.room_habit_id]
             best_score = max(best_score, habit_math.score_on(habit, computed, today))
             best_streak = max(best_streak, habit_math.current_streak(habit, computed, today))
             completions += sum(
@@ -371,17 +624,20 @@ async def leaderboard(
 async def authorize_member_habit(
     session: AsyncSession, caller_id: int, room_id: int, member_id: int, habit_id: int
 ) -> None:
-    """Read access for room admins/owners to a member's habit, only if linked into this room."""
+    """Read access for room admins/owners to a member's habit, either linked or room habit."""
     await _require_admin(session, room_id, caller_id)
     repo = RoomRepo(session)
     if await repo.membership(room_id, member_id) is None:
         raise NotFoundError("Member not found")
     link = await repo.link_for_habit(habit_id)
-    if link is None or link.user_id != member_id:
-        raise NotFoundError("Habit not found")
-    room_habit = await session.get(RoomHabitRow, link.room_habit_id)
-    if room_habit is None or room_habit.room_id != room_id:
-        raise NotFoundError("Habit not found")
+    if link is not None and link.user_id == member_id:
+        room_habit = await session.get(RoomHabitRow, link.room_habit_id)
+        if room_habit is not None and room_habit.room_id == room_id:
+            return
+    room_habit = await session.get(RoomHabitRow, habit_id)
+    if room_habit is not None and room_habit.room_id == room_id:
+        return
+    raise NotFoundError("Habit not found")
 
 
 async def member_overview(
@@ -398,12 +654,66 @@ async def member_overview(
     if membership is None:
         raise NotFoundError("Member not found")
     room_habits = await repo.room_habits(room_id)
-    links = await repo.links_for_room_habits([rh.id for rh in room_habits])
-    habit_ids = [link.habit_id for link in links if link.user_id == member_id]
-    return await habits_uc.get_overview(
-        session, member_id, from_date, to_date,
-        habit_ids=habit_ids, since=membership.joined_at.date(),
-    )
+    room_habit_ids = [rh.id for rh in room_habits]
+    links = await repo.links_for_room_habits(room_habit_ids)
+    member_links = {link_obj.room_habit_id: link_obj for link_obj in links if link_obj.user_id == member_id}
+    member_room_entries = await repo.all_room_entries_for_user_habits(room_habit_ids, member_id)
+
+
+    habit_repo = HabitRepo(session)
+    entry_repo = EntryRepo(session)
+    user_repo = UserRepo(session)
+    member_prefs = await user_repo.get_or_create_preferences(member_id)
+    today = habit_math.user_today(member_prefs)
+    joined = membership.joined_at.date()
+
+    items: list[habits_uc.HabitOverviewItem] = []
+    for rh in room_habits:
+        link = member_links.get(rh.id)
+        if link is not None:
+            try:
+                habit_row = await habit_repo.get_owned(link.habit_id, member_id)
+                domain_habit = habit_math.to_domain(habit_row)
+                entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
+                computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+                score = habit_math.score_on(domain_habit, computed, today)
+                streak = habit_math.current_streak(domain_habit, computed, today)
+                notes_dict = {
+                    r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+                }
+                items.append(
+                    habits_uc.HabitOverviewItem(
+                        habit=habit_row,
+                        score=score,
+                        streak=streak,
+                        entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                        notes=notes_dict,
+                    )
+                )
+                continue
+            except NotFoundError:
+                pass
+
+        # Unlinked room habit
+        domain_habit = habit_math.to_domain(rh)
+        entry_rows = [r for r in member_room_entries.get(rh.id, []) if r.date >= joined]
+        computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+        score = habit_math.score_on(domain_habit, computed, today)
+        streak = habit_math.current_streak(domain_habit, computed, today)
+        notes_dict = {
+            r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+        }
+        items.append(
+            habits_uc.HabitOverviewItem(
+                habit=rh,
+                score=score,
+                streak=streak,
+                entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                notes=notes_dict,
+            )
+        )
+
+    return items
 
 
 async def record_entry_activity(
@@ -431,3 +741,4 @@ async def record_entry_activity(
         room_habit.room_id, user_id, "entry_completed",
         room_habit_id=room_habit.id, entry_date=entry_date, value=value,
     )
+

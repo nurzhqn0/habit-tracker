@@ -24,8 +24,10 @@ TEST_SETTINGS = Settings(
     jwt_secret="test-secret-for-integration-tests-only",
     bot_token="12345:test-bot-token",
     tg_client_id=TEST_CLIENT_ID,
+    admin_username="",
     test_mode=False,
 )
+
 
 # One RSA keypair for the whole test session; the verifier is patched to use it.
 _PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)

@@ -4,6 +4,7 @@ import type {
   RoomHabitWithLink,
   RoomMember,
 } from "~~/shared/types/rooms";
+import type { EntryChange } from "~~/shared/types/habits";
 import type { RoomHabitForm, RoomSettingsForm } from "~/services/api/rooms";
 import * as roomsApi from "~/services/api/rooms";
 
@@ -16,6 +17,8 @@ export const useRoomStore = defineStore("room", {
     habits: [] as RoomHabitWithLink[],
     members: [] as RoomMember[],
     loading: true,
+    from: "",
+    to: "",
   }),
   getters: {
     isOwner(): boolean {
@@ -30,9 +33,13 @@ export const useRoomStore = defineStore("room", {
     },
   },
   actions: {
-    async load(roomId: number) {
+    async load(roomId: number, range?: { from: string; to: string }) {
       const view = useRoomViewStore();
       this.roomId = roomId;
+      if (range) {
+        this.from = range.from;
+        this.to = range.to;
+      }
       // Seed from the room card the user tapped so the title shows instantly.
       this.room = view.viewedRoom?.id === roomId ? view.viewedRoom : null;
       this.habits = [];
@@ -46,12 +53,62 @@ export const useRoomStore = defineStore("room", {
       }
     },
 
+    async setRange(from: string, to: string) {
+      this.from = from;
+      this.to = to;
+      if (this.roomId) {
+        this.habits = await roomsApi.listRoomHabits(this.roomId, { from, to });
+      }
+    },
+
     async refresh() {
+      const range = this.from && this.to ? { from: this.from, to: this.to } : undefined;
       [this.habits, this.members] = await Promise.all([
-        roomsApi.listRoomHabits(this.roomId),
+        roomsApi.listRoomHabits(this.roomId, range),
         roomsApi.listMembers(this.roomId),
       ]);
     },
+
+    _applyChange(roomHabitId: number, change: EntryChange) {
+      const item = this.habits.find((i) => i.habit.id === roomHabitId);
+      if (!item) return;
+      item.score = change.score;
+      item.streak = change.streak;
+      const window: Record<string, number> = {};
+      for (const [date, value] of Object.entries(change.entries)) {
+        if (!this.from || !this.to || (date >= this.from && date <= this.to)) {
+          window[date] = value;
+        }
+      }
+      item.entries = window;
+    },
+
+    async toggle(roomHabitId: number, date: string) {
+      const item = this.habits.find((i) => i.habit.id === roomHabitId);
+      const previous = item?.entries[date];
+      if (item) item.entries[date] = previous === 2 ? 0 : 2; // optimistic guess
+      try {
+        const change = await roomsApi.toggleRoomHabitEntry(this.roomId, roomHabitId, date);
+        this._applyChange(roomHabitId, change);
+      } catch (error) {
+        if (item) {
+          if (previous === undefined) delete item.entries[date];
+          else item.entries[date] = previous;
+        }
+        throw error;
+      }
+    },
+
+    async setValue(roomHabitId: number, date: string, value: number, notes?: string) {
+      const change = await roomsApi.setRoomHabitValue(this.roomId, roomHabitId, date, value, notes);
+      this._applyChange(roomHabitId, change);
+      const item = this.habits.find((i) => i.habit.id === roomHabitId);
+      if (item && notes !== undefined) {
+        if (notes) item.notes[date] = notes;
+        else delete item.notes[date];
+      }
+    },
+
 
     async saveHabit(form: RoomHabitForm, habitId: number | null) {
       if (habitId) {

@@ -4,11 +4,11 @@ from datetime import date as Date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
-from app.application.use_cases.rooms import record_entry_activity
 from app.domain.errors import ValidationError
 from app.domain.models.entry import UNKNOWN, next_toggle_value
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
 from app.infrastructure.repositories.user_repo import UserRepo
+
 
 
 @dataclass
@@ -60,6 +60,8 @@ async def upsert_entry(
         await repo.delete(habit_id, date)
     else:
         await repo.upsert(habit_id, date, value, notes)
+    from app.application.use_cases.rooms import record_entry_activity
+
     await record_entry_activity(session, user_id, habit_row, date, value, previous_value)
     await session.commit()
 
@@ -86,7 +88,10 @@ async def toggle_entry(session: AsyncSession, user_id: int, habit_id: int, date:
         await repo.delete(habit_id, date)
     else:
         await repo.upsert(habit_id, date, next_value)
+    from app.application.use_cases.rooms import record_entry_activity
+
     await record_entry_activity(session, user_id, habit_row, date, next_value, current)
+
     await session.commit()
 
     score, streak, entries = await _refreshed(session, habit_row, user_id)

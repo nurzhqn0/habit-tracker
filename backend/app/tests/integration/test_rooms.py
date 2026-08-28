@@ -620,3 +620,176 @@ async def test_member_history_clamped_to_join_date(client):
         )
     ).json()
     assert len(own[0]["entries"]) == 4
+
+
+async def test_direct_in_room_habit_tracking(client):
+    owner = bearer(await login(client, 5090))
+    member_tokens = await login(client, 5091)
+    member = bearer(member_tokens)
+    member_id = member_tokens["user"]["id"]
+
+    room = await make_room(client, owner, name="Fitness Challenge")
+    await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=member)
+
+    # Owner creates a Yes/No room habit and a Numerical room habit.
+    rh_yesno = (
+        await client.post(
+            f"/rooms/{room['id']}/habits",
+            json={"name": "Morning Stretch", "type": 0, "color": 5},
+            headers=owner,
+        )
+    ).json()
+    rh_num = (
+        await client.post(
+            f"/rooms/{room['id']}/habits",
+            json={"name": "Drink Water", "type": 1, "target_value": 2.0, "unit": "L", "color": 2},
+            headers=owner,
+        )
+    ).json()
+
+    # Member fetches room habits: sees both room habits automatically with no linked personal habits.
+    habits_view = (await client.get(f"/rooms/{room['id']}/habits", headers=member)).json()
+    assert len(habits_view) == 2
+    assert all(h["linked_habit_id"] is None for h in habits_view)
+    assert all(h["score"] == 0.0 for h in habits_view)
+
+    # Member's personal habits list remains completely empty.
+    personal_habits = (await client.get("/habits", headers=member)).json()
+    assert len(personal_habits) == 0
+
+    # Member checks off Yes/No room habit directly in the room.
+    toggle_res = await client.post(
+        f"/rooms/{room['id']}/habits/{rh_yesno['id']}/entries/{TODAY}/toggle",
+        headers=member,
+    )
+    assert toggle_res.status_code == 200
+    assert toggle_res.json()["value"] == 2
+    assert toggle_res.json()["score"] > 0
+    assert toggle_res.json()["streak"] == 1
+
+    # Member sets numerical room habit value (2.5L = 2500ml stored as x1000).
+    num_res = await client.put(
+        f"/rooms/{room['id']}/habits/{rh_num['id']}/entries/{TODAY}",
+        json={"value": 2500},
+        headers=member,
+    )
+    assert num_res.status_code == 200
+    assert num_res.json()["value"] == 2500
+    assert num_res.json()["score"] > 0
+
+    # Member's personal habits page is STILL empty!
+    personal_habits = (await client.get("/habits", headers=member)).json()
+    assert len(personal_habits) == 0
+
+    # Room habits view reflects member entries.
+    habits_view = (
+        await client.get(
+            f"/rooms/{room['id']}/habits",
+            params={"from": str(TODAY), "to": str(TODAY)},
+            headers=member,
+        )
+    ).json()
+    yesno_item = next(h for h in habits_view if h["habit"]["id"] == rh_yesno["id"])
+    assert yesno_item["entries"][str(TODAY)] == 2
+    assert yesno_item["streak"] == 1
+    num_item = next(h for h in habits_view if h["habit"]["id"] == rh_num["id"])
+    assert num_item["entries"][str(TODAY)] == 2500
+
+    # Leaderboard counts direct in-room completions.
+    board = (await client.get(f"/rooms/{room['id']}/leaderboard", headers=member)).json()
+    member_board = next(r for r in board if r["user_id"] == member_id)
+    assert member_board["completions"] == 2
+    assert member_board["score"] > 0
+
+    # Room feed has entry_completed events.
+    feed = (await client.get(f"/rooms/{room['id']}/feed", headers=owner)).json()
+    completed_events = [e for e in feed if e["type"] == "entry_completed" and e["user_id"] == member_id]
+    assert len(completed_events) == 2
+
+
+async def test_attach_existing_personal_habit_sync_and_preserve(client):
+    owner = bearer(await login(client, 5095))
+    member_tokens = await login(client, 5096)
+    member = bearer(member_tokens)
+
+
+    room = await make_room(client, owner, name="Sync Room")
+    await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=member)
+
+    room_habit = (
+        await client.post(
+            f"/rooms/{room['id']}/habits",
+            json={"name": "Reading Challenge", "type": 0},
+            headers=owner,
+        )
+    ).json()
+
+    # Member logs a direct entry in the room first.
+    yesterday = TODAY - timedelta(days=1)
+    await client.post(
+        f"/rooms/{room['id']}/habits/{room_habit['id']}/entries/{yesterday}/toggle",
+        headers=member,
+    )
+
+    # Member creates their own personal habit.
+    personal_habit = (
+        await client.post("/habits", json={"name": "My Books"}, headers=member)
+    ).json()
+
+    # Member attaches personal habit to the room habit.
+    link_res = await client.post(
+        f"/rooms/{room['id']}/habits/{room_habit['id']}/link",
+        json={"habit_id": personal_habit["id"]},
+        headers=member,
+    )
+    assert link_res.status_code == 200
+
+    # Verify yesterday's entry was migrated into personal habit.
+    personal_overview = (
+        await client.get(
+            "/habits/overview",
+            params={"from": str(yesterday), "to": str(TODAY)},
+            headers=member,
+        )
+    ).json()
+    assert personal_overview[0]["entries"][str(yesterday)] == 2
+
+    # Member logs TODAY on personal habit.
+    await client.post(f"/habits/{personal_habit['id']}/entries/{TODAY}/toggle", headers=member)
+
+    # Room habits view reflects both entries and shows linked_habit_id.
+    habits_view = (
+        await client.get(
+            f"/rooms/{room['id']}/habits",
+            params={"from": str(yesterday), "to": str(TODAY)},
+            headers=member,
+        )
+    ).json()
+    assert habits_view[0]["linked_habit_id"] == personal_habit["id"]
+    assert habits_view[0]["linked_habit_name"] == "My Books"
+    assert habits_view[0]["entries"][str(TODAY)] == 2
+    assert habits_view[0]["entries"][str(yesterday)] == 2
+
+    # Member unlinks the personal habit.
+    unlink_res = await client.delete(
+        f"/rooms/{room['id']}/habits/{room_habit['id']}/link",
+        headers=member,
+    )
+    assert unlink_res.status_code == 204
+
+    # Personal habit still exists in personal habits list.
+    my_habits = (await client.get("/habits", headers=member)).json()
+    assert any(h["id"] == personal_habit["id"] for h in my_habits)
+
+    # Room habit in room still has the member's entries preserved!
+    habits_view_after = (
+        await client.get(
+            f"/rooms/{room['id']}/habits",
+            params={"from": str(yesterday), "to": str(TODAY)},
+            headers=member,
+        )
+    ).json()
+    assert habits_view_after[0]["linked_habit_id"] is None
+    assert habits_view_after[0]["entries"][str(TODAY)] == 2
+    assert habits_view_after[0]["entries"][str(yesterday)] == 2
+

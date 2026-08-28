@@ -216,11 +216,12 @@ async function onDragEnd() {
         />
       </div>
 
-      <div v-else class="flex w-full items-start lg:mx-auto lg:w-fit">
+      <div v-else class="flex w-full items-start">
         <!-- LEFT COLUMN: Narrower on mobile (w-36), wider on larger screens (sm:w-52) -->
         <div
           class="bg-default border-default z-10 w-44 shrink-0 border-r sm:w-52"
         >
+
           <!-- Header Left -->
           <div
             class="border-default flex h-12 items-center gap-1 border-b pb-2 sm:gap-2"

@@ -63,10 +63,14 @@ class TransferRequest(BaseModel):
 class RoomHabitCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
+    question: str = Field(default="", max_length=500)
     type: int = Field(default=0, ge=0, le=1)
     color: int = Field(default=8, ge=0, le=19)
     freq_num: int = Field(default=1, ge=1, le=366)
     freq_den: int = Field(default=1, ge=1, le=366)
+    reminder_hour: int | None = Field(default=None, ge=0, le=23)
+    reminder_min: int | None = Field(default=None, ge=0, le=59)
+    reminder_days: int = Field(default=127, ge=0, le=127)
     target_type: int = Field(default=0, ge=0, le=1)
     target_value: float = Field(default=0.0, ge=0)
     unit: str = Field(default="", max_length=50)
@@ -75,9 +79,14 @@ class RoomHabitCreate(BaseModel):
 class RoomHabitPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
+    question: str | None = Field(default=None, max_length=500)
     color: int | None = Field(default=None, ge=0, le=19)
     freq_num: int | None = Field(default=None, ge=1, le=366)
     freq_den: int | None = Field(default=None, ge=1, le=366)
+    reminder_hour: int | None = Field(default=None, ge=0, le=23)
+    reminder_min: int | None = Field(default=None, ge=0, le=59)
+    reminder_days: int | None = Field(default=None, ge=0, le=127)
+    clear_reminder: bool = False
     target_type: int | None = Field(default=None, ge=0, le=1)
     target_value: float | None = Field(default=None, ge=0)
     unit: str | None = Field(default=None, max_length=50)
@@ -91,19 +100,30 @@ class RoomHabitOut(BaseModel):
     created_by: int
     name: str
     description: str
+    question: str
     type: int
     color: int
     freq_num: int
     freq_den: int
+    reminder_hour: int | None
+    reminder_min: int | None
+    reminder_days: int
     target_type: int
     target_value: float
     unit: str
 
 
+
 class RoomHabitWithLinkOut(BaseModel):
     habit: RoomHabitOut
-    linked_habit_id: int | None
-    members_linked: int
+    linked_habit_id: int | None = None
+    linked_habit_name: str | None = None
+    members_linked: int = 0
+    score: float = 0.0
+    streak: int = 0
+    entries: dict[date, int] = Field(default_factory=dict)
+    notes: dict[date, str] = Field(default_factory=dict)
+
 
 
 class LinkRequest(BaseModel):

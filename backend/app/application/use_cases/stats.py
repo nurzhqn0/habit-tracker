@@ -7,6 +7,7 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
+from app.domain.errors import NotFoundError
 from app.domain.models.entry import SKIP, YES_MANUAL, Entry
 from app.domain.models.habit import Habit
 from app.domain.services.statistics import (
@@ -16,7 +17,9 @@ from app.domain.services.statistics import (
     grouped_sum,
 )
 from app.domain.services.streak_engine import best_streaks
+from app.infrastructure.db.tables import RoomHabitRow
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
+from app.infrastructure.repositories.room_repo import RoomRepo
 from app.infrastructure.repositories.user_repo import UserRepo
 
 
@@ -31,9 +34,17 @@ class StatsContext:
 async def _context(
     session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
 ) -> StatsContext:
-    habit_row = await HabitRepo(session).get_owned(habit_id, user_id)
-    habit = habit_math.to_domain(habit_row)
-    entry_rows = await EntryRepo(session).all_for_habit(habit_id)
+    try:
+        habit_row = await HabitRepo(session).get_owned(habit_id, user_id)
+        habit = habit_math.to_domain(habit_row)
+        entry_rows = await EntryRepo(session).all_for_habit(habit_id)
+    except NotFoundError:
+        room_habit = await session.get(RoomHabitRow, habit_id)
+        if room_habit is None:
+            raise NotFoundError("Habit not found")
+        habit = habit_math.to_domain(room_habit)
+        entry_rows = await RoomRepo(session).entries_for_room_habit_user(habit_id, user_id)
+
     if since is not None:
         entry_rows = [r for r in entry_rows if r.date >= since]
     prefs = await UserRepo(session).get_or_create_preferences(user_id)
@@ -43,6 +54,7 @@ async def _context(
         today=habit_math.user_today(prefs),
         first_weekday=prefs.first_weekday,
     )
+
 
 
 async def overview(

@@ -7,6 +7,7 @@ from app.api.deps import CurrentUserDep, SessionDep
 from app.api.schemas.habits import HabitOut, HabitOverviewOut
 from app.application.use_cases import rooms as rooms_uc
 from app.application.use_cases import stats as stats_uc
+from app.domain.errors import NotFoundError
 from app.infrastructure.repositories.habit_repo import HabitRepo
 from app.infrastructure.repositories.room_repo import RoomRepo
 
@@ -27,7 +28,27 @@ async def member_overview(
     items = await rooms_uc.member_overview(session, user.id, room_id, member_id, from_date, to_date)
     return [
         HabitOverviewOut(
-            habit=HabitOut.model_validate(i.habit),
+            habit=HabitOut.model_validate(i.habit) if hasattr(i.habit, "uuid") else HabitOut(
+                id=i.habit.id,
+                user_id=member_id,
+                uuid=f"room-{i.habit.id}",
+                name=i.habit.name,
+                question="",
+                description=i.habit.description,
+                type=i.habit.type,
+                color=i.habit.color,
+                position=0,
+                freq_num=i.habit.freq_num,
+                freq_den=i.habit.freq_den,
+                reminder_hour=None,
+                reminder_min=None,
+                reminder_days=127,
+                target_type=i.habit.target_type,
+                target_value=i.habit.target_value,
+                unit=i.habit.unit,
+                created_at=i.habit.created_at,
+                modified_at=i.habit.created_at,
+            ),
             score=i.score,
             streak=i.streak,
             entries=i.entries,
@@ -53,9 +74,34 @@ SinceDep = Depends(_member_since)
 
 @habit_router.get("", response_model=HabitOut)
 async def member_habit(
-    habit_id: int, member_id: int, session: SessionDep, since: date = SinceDep
+    room_id: int, habit_id: int, member_id: int, session: SessionDep, since: date = SinceDep
 ) -> HabitOut:
-    return await HabitRepo(session).get_owned(habit_id, member_id)
+    try:
+        return await HabitRepo(session).get_owned(habit_id, member_id)
+    except NotFoundError:
+        room_habit = await RoomRepo(session).get_room_habit(room_id, habit_id)
+        return HabitOut(
+            id=room_habit.id,
+            user_id=member_id,
+            uuid=f"room-{room_habit.id}",
+            name=room_habit.name,
+            question="",
+            description=room_habit.description,
+            type=room_habit.type,
+            color=room_habit.color,
+            position=0,
+            freq_num=room_habit.freq_num,
+            freq_den=room_habit.freq_den,
+            reminder_hour=None,
+            reminder_min=None,
+            reminder_days=127,
+            target_type=room_habit.target_type,
+            target_value=room_habit.target_value,
+            unit=room_habit.unit,
+            created_at=room_habit.created_at,
+            modified_at=room_habit.created_at,
+        )
+
 
 
 @habit_router.get("/stats/overview")

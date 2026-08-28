@@ -130,13 +130,13 @@ watch(period, () => {
       >
         <UIcon name="i-lucide-sprout" class="text-muted size-10" />
         <p class="text-highlighted text-lg font-semibold">
-          No habits linked to this room
+          No habits for this room
         </p>
         <p class="text-muted text-sm">
-          {{ member?.first_name ?? "This member" }} hasn't linked any habits
-          here yet.
+          No room habits have been created yet.
         </p>
       </div>
+
 
       <div v-else class="min-w-fit">
         <div>

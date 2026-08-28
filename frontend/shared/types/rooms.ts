@@ -24,20 +24,31 @@ export interface RoomHabit {
   created_by: number;
   name: string;
   description: string;
+  question: string;
   type: 0 | 1;
   color: number;
   freq_num: number;
   freq_den: number;
+  reminder_hour: number | null;
+  reminder_min: number | null;
+  reminder_days: number;
   target_type: 0 | 1;
   target_value: number;
   unit: string;
 }
 
+
 export interface RoomHabitWithLink {
   habit: RoomHabit;
   linked_habit_id: number | null;
+  linked_habit_name?: string | null;
   members_linked: number;
+  score: number;
+  streak: number;
+  entries: Record<string, number>;
+  notes: Record<string, string>;
 }
+
 
 export interface LeaderboardRow {
   user_id: number;

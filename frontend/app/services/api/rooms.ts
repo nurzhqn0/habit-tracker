@@ -5,17 +5,27 @@ import type {
   RoomHabitWithLink,
   RoomMember,
 } from "~~/shared/types/rooms";
-import type { Habit } from "~~/shared/types/habits";
+import type { Habit, EntryChange } from "~~/shared/types/habits";
 import { apiFetch } from "~/services/api/client";
 
 export interface RoomHabitForm {
   name: string;
+  description?: string;
+  question?: string;
   type: 0 | 1;
-  target_value: number;
-  unit: string;
+  color?: number;
   freq_num: number;
   freq_den: number;
+  reminder_hour?: number | null;
+  reminder_min?: number | null;
+  reminder_days?: number;
+  clear_reminder?: boolean;
+  target_type?: 0 | 1;
+  target_value: number;
+  unit: string;
 }
+
+
 
 export interface RoomSettingsForm {
   name: string;
@@ -42,9 +52,53 @@ export function deleteRoom(roomId: number) {
   return apiFetch(`/rooms/${roomId}`, { method: "DELETE" });
 }
 
-export function listRoomHabits(roomId: number) {
-  return apiFetch<RoomHabitWithLink[]>(`/rooms/${roomId}/habits`);
+export function listRoomHabits(
+  roomId: number,
+  range?: { from?: string; to?: string },
+) {
+  return apiFetch<RoomHabitWithLink[]>(`/rooms/${roomId}/habits`, {
+    query: range,
+  });
 }
+
+export function toggleRoomHabitEntry(
+  roomId: number,
+  roomHabitId: number,
+  date: string,
+) {
+  return apiFetch<EntryChange>(
+    `/rooms/${roomId}/habits/${roomHabitId}/entries/${date}/toggle`,
+    { method: "POST" },
+  );
+}
+
+export function setRoomHabitValue(
+  roomId: number,
+  roomHabitId: number,
+  date: string,
+  value: number,
+  notes?: string,
+) {
+  return apiFetch<EntryChange>(
+    `/rooms/${roomId}/habits/${roomHabitId}/entries/${date}`,
+    {
+      method: "PUT",
+      body: { value, notes },
+    },
+  );
+}
+
+export function deleteRoomHabitEntry(
+  roomId: number,
+  roomHabitId: number,
+  date: string,
+) {
+  return apiFetch<EntryChange>(
+    `/rooms/${roomId}/habits/${roomHabitId}/entries/${date}`,
+    { method: "DELETE" },
+  );
+}
+
 
 export function createRoomHabit(roomId: number, form: RoomHabitForm) {
   return apiFetch(`/rooms/${roomId}/habits`, { method: "POST", body: form });

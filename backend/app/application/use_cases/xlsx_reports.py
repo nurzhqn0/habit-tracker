@@ -144,7 +144,7 @@ async def export_room_xlsx(
     members = await repo.members_with_users(room_id)
     room_habits = await repo.room_habits(room_id)
     links = await repo.links_for_room_habits([rh.id for rh in room_habits])
-    room_habit_by_id = {rh.id: rh for rh in room_habits}
+    room_entries_by_habit_user = await repo.all_room_entries_for_habits([rh.id for rh in room_habits])
     links_by_user: dict[int, list] = {}
     for link in links:
         links_by_user.setdefault(link.user_id, []).append(link)
@@ -159,16 +159,30 @@ async def export_room_xlsx(
         member_today = habit_math.user_today(member_prefs)
         joined = membership.joined_at.date()
         label = f"{user.first_name} (@{user.username})" if user.username else user.first_name
-        for link in links_by_user.get(user.id, []):
-            try:
-                habit_row = await habit_repo.get_owned(link.habit_id, user.id)
-            except NotFoundError:
-                continue
-            habit = habit_math.to_domain(habit_row)
-            entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
+        user_links_map = {link_obj.room_habit_id: link_obj for link_obj in links_by_user.get(user.id, [])}
+
+
+        for room_habit in room_habits:
+            link = user_links_map.get(room_habit.id)
+            if link is not None:
+                try:
+                    habit_row = await habit_repo.get_owned(link.habit_id, user.id)
+                    habit = habit_math.to_domain(habit_row)
+                    entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
+                except NotFoundError:
+                    continue
+            else:
+                entry_rows = [
+                    r for r in room_entries_by_habit_user.get((room_habit.id, user.id), [])
+                    if r.date >= joined
+                ]
+                if not entry_rows:
+                    continue
+                habit = habit_math.to_domain(room_habit)
+
             computed = habit_math.computed_entries_for(habit, entry_rows)
+
             # Room views judge success against the ROOM habit's target, not the member's.
-            room_habit = room_habit_by_id[link.room_habit_id]
             records.append(([label, room_habit.name], room_habit, computed))
             completions = sum(
                 1 for d, e in computed.items() if frm <= d <= to and _is_success(room_habit, e.value)
@@ -182,6 +196,7 @@ async def export_room_xlsx(
                 completions,
                 _success_rate(room_habit, computed, frm, to, member_today, completions),
             ])
+
 
     workbook = Workbook()
     _append_daily_sheet(workbook, ["Member", "Habit"], records, frm, to, _is_success)

@@ -104,8 +104,30 @@ async def on_entry_action(callback: CallbackQuery) -> None:
             value = done_value(habit) if action == "done" else SKIP
             await entries_uc.upsert_entry(session, user.id, habit_id, entry_date, value, None)
         except DomainError:
-            await callback.answer("Habit not found")
-            return
+            from app.infrastructure.db.tables import RoomHabitRow, RoomMemberRow
+            from app.application.use_cases import rooms as rooms_uc
+            room_habit = await session.get(RoomHabitRow, habit_id)
+            if room_habit:
+                membership = (
+                    await session.execute(
+                        select(RoomMemberRow).where(
+                            RoomMemberRow.room_id == room_habit.room_id,
+                            RoomMemberRow.user_id == user.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if membership:
+                    value = done_value(room_habit) if action == "done" else SKIP
+                    await rooms_uc.upsert_room_habit_entry(
+                        session, user.id, room_habit.room_id, room_habit.id, entry_date, value, None
+                    )
+                else:
+                    await callback.answer("Habit not found")
+                    return
+            else:
+                await callback.answer("Habit not found")
+                return
+
 
     await callback.answer("Saved ✅" if action == "done" else "Skipped ⏭")
     if callback.message:
