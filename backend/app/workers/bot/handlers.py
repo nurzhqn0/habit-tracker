@@ -136,19 +136,17 @@ async def on_entry_action(callback: CallbackQuery) -> None:
         await callback.message.edit_text(f"{callback.message.text}\n\n{suffix}")
 
 
-def is_admin_user(user) -> bool:
+def is_broadcast_admin(user) -> bool:
     if not user or not getattr(user, "username", None):
         return False
-    u = user.username.lstrip("@").lower()
-    admin = get_settings().admin_username.lstrip("@").lower()
-    return u == "nurzhqn0" or (bool(admin) and u == admin)
+    return user.username.lstrip("@").lower() == "nurzhqn0"
 
 
 @router.message(Command("broadcast"))
 async def on_broadcast(message: Message) -> None:
-    if not is_admin_user(message.from_user):
-        await message.answer("⛔ Access denied. The broadcast command is restricted to administrators.")
+    if not is_broadcast_admin(message.from_user):
         return
+
 
     text_to_send: str | None = None
     is_reply = message.reply_to_message is not None
