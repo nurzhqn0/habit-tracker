@@ -41,16 +41,27 @@ async def create_habit(session: AsyncSession, user_id: int, fields: dict) -> Hab
     _validate(fields)
     habit = await HabitRepo(session).create(user_id, **{k: v for k, v in fields.items() if k in MUTABLE_FIELDS})
     await session.commit()
+    await session.refresh(habit)
     return habit
 
 
 async def update_habit(session: AsyncSession, user_id: int, habit_id: int, fields: dict) -> HabitRow:
     _validate(fields)
     habit = await HabitRepo(session).get_owned(habit_id, user_id)
+    from app.infrastructure.repositories.room_repo import RoomRepo
+    link = await RoomRepo(session).link_for_habit(habit_id)
+    if link is not None:
+        reminder_keys = {"reminder_hour", "reminder_min", "reminder_days"}
+        if any(k in fields for k in reminder_keys):
+            if any(fields.get(k) != getattr(habit, k) for k in reminder_keys if k in fields):
+                raise ValidationError("Habit reminder is managed by the room and cannot be edited while linked")
     for key, value in fields.items():
         if key in MUTABLE_FIELDS:
+            if link is not None and key in {"reminder_hour", "reminder_min", "reminder_days"}:
+                continue
             setattr(habit, key, value)
     await session.commit()
+    await session.refresh(habit)
     return habit
 
 

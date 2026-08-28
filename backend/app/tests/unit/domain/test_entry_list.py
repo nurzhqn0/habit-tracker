@@ -133,10 +133,14 @@ def test_snap_intervals_together_2():
 
 def test_build_intervals_weekly():
     entries = [Entry(day(8), YES_MANUAL), Entry(day(18), YES_MANUAL), Entry(day(23), YES_MANUAL)]
+    # Monday to Sunday calendar weeks:
+    # day(8) (Sat Jan 17) -> week Mon Jan 12 (day 13) to Sun Jan 18 (day 7)
+    # day(18) (Wed Jan 7) -> week Mon Jan 05 (day 20) to Sun Jan 11 (day 14)
+    # day(23) (Fri Jan 2) -> week Mon Dec 29 (day 27) to Sun Jan 04 (day 21)
     assert build_intervals(WEEKLY, entries) == [
-        Interval(day(8), day(8), day(2)),
-        Interval(day(18), day(18), day(12)),
-        Interval(day(23), day(23), day(17)),
+        Interval(day(13), day(8), day(7)),
+        Interval(day(20), day(18), day(14)),
+        Interval(day(27), day(23), day(21)),
     ]
 
 
@@ -157,10 +161,12 @@ def test_build_intervals_two_per_week():
         Entry(day(22), YES_MANUAL),
         Entry(day(23), YES_MANUAL),
     ]
+    # day(8) has only 1 check-in for week day(13)..day(7) -> not completed (< 2)
+    # day(15) and day(18) are 2 check-ins for week day(20)..day(14) -> completed (>= 2)
+    # day(22) and day(23) are 2 check-ins for week day(27)..day(21) -> completed (>= 2)
     assert build_intervals(TWO_TIMES_PER_WEEK, entries) == [
-        Interval(day(18), day(15), day(12)),
-        Interval(day(22), day(18), day(16)),
-        Interval(day(23), day(22), day(17)),
+        Interval(day(20), day(15), day(14)),
+        Interval(day(27), day(22), day(21)),
     ]
 
 
@@ -170,3 +176,22 @@ def test_build_intervals_skips_ignored():
         Interval(day(10), day(10), day(8)),
         Interval(day(30), day(30), day(28)),
     ]
+
+
+def test_weekly_consecutive_days_settles_to_one_week():
+    # Signing Thursday (day 3) and Friday (day 2) of the same Monday..Sunday week (day 6..day 0)
+    entries = {
+        day(2): Entry(day(2), YES_MANUAL),
+        day(3): Entry(day(3), YES_MANUAL),
+    }
+    computed = compute_entries(entries, WEEKLY, is_numerical=False)
+    # The computed entries should cover 1 calendar week (Monday to Sunday, 7 days)
+    known = get_known(computed)
+    assert len(known) == 7
+    # Intervals should be 1 exact Monday to Sunday week
+    intervals = build_intervals(WEEKLY, list(entries.values()))
+    snap_intervals_together(intervals)
+    assert len(intervals) == 1
+    assert intervals[0] == Interval(day(6), day(2), day(0))
+    assert intervals[0].length == 7
+

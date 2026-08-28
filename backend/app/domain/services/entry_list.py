@@ -49,6 +49,22 @@ def build_intervals(freq: Frequency, entries: list[Entry]) -> list[Interval]:
     filtered = [e for e in entries if e.value == YES_MANUAL]
     num = freq.numerator
     den = freq.denominator
+
+    if den == 7:
+        # Weekly habits are evaluated per calendar week from Monday to Sunday
+        week_groups: dict[Date, list[Date]] = {}
+        for e in filtered:
+            monday = e.date - timedelta(days=e.date.weekday())
+            week_groups.setdefault(monday, []).append(e.date)
+
+        intervals: list[Interval] = []
+        for monday, dates in sorted(week_groups.items(), reverse=True):
+            if len(dates) >= num:
+                sunday = monday + timedelta(days=6)
+                center = dates[0]  # newest check-in date in this calendar week
+                intervals.append(Interval(monday, center, sunday))
+        return intervals
+
     intervals: list[Interval] = []
     for i in range(num - 1, len(filtered)):
         begin = filtered[i].date
@@ -70,6 +86,21 @@ def snap_intervals_together(intervals: list[Interval]) -> None:
 
     Intervals must be sorted newest first. Mutates the list in place.
     """
+    if len(intervals) <= 1:
+        return
+
+    pruned: list[Interval] = [intervals[0]]
+    for curr in intervals[1:]:
+        last = pruned[-1]
+        min_gap = max(1, last.length // 2)
+        if (last.center - curr.center).days >= min_gap:
+            pruned.append(curr)
+        elif curr.begin < last.begin:
+            pruned[-1] = Interval(curr.begin, last.center, curr.begin + timedelta(days=last.length - 1))
+
+    intervals.clear()
+    intervals.extend(pruned)
+
     for i in range(1, len(intervals)):
         curr = intervals[i]
         nxt = intervals[i - 1]

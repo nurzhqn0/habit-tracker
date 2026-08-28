@@ -22,6 +22,7 @@ export interface Habit {
   target_value: number;
   unit: string;
   created_at: string;
+  is_linked?: boolean;
 }
 
 export interface HabitOverviewItem {

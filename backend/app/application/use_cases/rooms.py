@@ -17,8 +17,8 @@ from app.infrastructure.repositories.user_repo import UserRepo
 
 
 ROOM_HABIT_FIELDS = {
-    "name", "description", "type", "color", "freq_num", "freq_den",
-    "target_type", "target_value", "unit",
+    "name", "description", "question", "type", "color", "freq_num", "freq_den",
+    "reminder_hour", "reminder_min", "reminder_days", "target_type", "target_value", "unit",
 }
 
 
@@ -214,6 +214,20 @@ async def update_room_habit(
     for key, value in fields.items():
         if key in ROOM_HABIT_FIELDS:
             setattr(habit, key, value)
+
+    # Propagate reminder changes to all linked habits
+    reminder_fields = {"reminder_hour", "reminder_min", "reminder_days", "question"}
+    if any(k in fields for k in reminder_fields):
+        links = await RoomRepo(session).links_for_room_habits([room_habit_id])
+        for link in links:
+            linked_habit = await session.get(HabitRow, link.habit_id)
+            if linked_habit is not None:
+                linked_habit.reminder_hour = habit.reminder_hour
+                linked_habit.reminder_min = habit.reminder_min
+                linked_habit.reminder_days = habit.reminder_days
+                if habit.question:
+                    linked_habit.question = habit.question
+
     await session.commit()
     return habit
 
@@ -467,6 +481,11 @@ async def link_habit(
         existing_link = await repo.link_for_habit(habit.id)
         if existing_link is not None:
             raise ConflictError("This habit is already linked to a room habit")
+        habit.reminder_hour = room_habit.reminder_hour
+        habit.reminder_min = room_habit.reminder_min
+        habit.reminder_days = room_habit.reminder_days
+        if room_habit.question:
+            habit.question = room_habit.question
         personal_entries = {r.date: r for r in await entry_repo.all_for_habit(habit.id)}
         for rentry in room_entries:
             if rentry.date not in personal_entries:
@@ -476,11 +495,15 @@ async def link_habit(
         habit = await HabitRepo(session).create(
             user_id,
             name=room_habit.name,
+            question=room_habit.question,
             description=room_habit.description,
             type=room_habit.type,
             color=room_habit.color,
             freq_num=room_habit.freq_num,
             freq_den=room_habit.freq_den,
+            reminder_hour=room_habit.reminder_hour,
+            reminder_min=room_habit.reminder_min,
+            reminder_days=room_habit.reminder_days,
             target_type=room_habit.target_type,
             target_value=room_habit.target_value,
             unit=room_habit.unit,

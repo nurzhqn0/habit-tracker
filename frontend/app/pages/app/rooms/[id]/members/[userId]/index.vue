@@ -41,6 +41,17 @@ const title = computed(() =>
 );
 useHead({ title });
 
+function formatStreak(streak: number, habit: HabitOverviewItem["habit"]): string {
+  if (streak <= 0) return "";
+  if (habit.freq_den === 7) {
+    return `${streak} ${streak === 1 ? "week" : "weeks"}`;
+  }
+  if (habit.freq_den >= 30) {
+    return `${streak} ${streak === 1 ? "month" : "months"}`;
+  }
+  return `${streak} ${streak === 1 ? "day" : "days"}`;
+}
+
 async function load() {
   const range = days.value;
   items.value = await apiFetch<HabitOverviewItem[]>(
@@ -187,13 +198,11 @@ watch(period, () => {
                     {{ item.habit.name }}
                   </p>
                   <p
-                    v-if="item.streak > 1"
+                    v-if="item.streak >= 1"
                     class="text-muted flex items-center gap-1 text-xs"
                   >
-                    <UIcon name="i-lucide-flame" class="size-3" />{{
-                      item.streak
-                    }}
-                    days
+                    <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                    {{ formatStreak(item.streak, item.habit) }}
                   </p>
                 </div>
               </NuxtLink>

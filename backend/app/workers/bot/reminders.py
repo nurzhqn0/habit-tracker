@@ -110,26 +110,17 @@ async def find_due_reminders(session: AsyncSession, now_utc: datetime) -> list[D
         if not (room_habit_row.reminder_days >> local.weekday()) & 1:
             continue
 
-        # Check if already completed today
+        # If member linked their personal habit, their reminder is already handled by personal habits query
         link = await room_repo.link_for_user(room_habit_row.id, user_row.id)
         if link is not None:
-            try:
-                p_habit_row = await habit_repo.get_owned(link.habit_id, user_row.id)
-                p_habit = habit_math.to_domain(p_habit_row)
-                p_entry_rows = await entry_repo.all_for_habit(p_habit_row.id)
-                computed = habit_math.computed_entries_for(p_habit, p_entry_rows)
-                today_entry = computed.get(local.date())
-                if today_entry is not None and today_entry.value > 0:
-                    continue
-            except NotFoundError:
-                pass
-        else:
-            domain_habit = habit_math.to_domain(room_habit_row)
-            r_entries = await room_repo.entries_for_room_habit_user(room_habit_row.id, user_row.id)
-            computed = habit_math.computed_entries_for(domain_habit, r_entries)
-            today_entry = computed.get(local.date())
-            if today_entry is not None and today_entry.value > 0:
-                continue
+            continue
+
+        domain_habit = habit_math.to_domain(room_habit_row)
+        r_entries = await room_repo.entries_for_room_habit_user(room_habit_row.id, user_row.id)
+        computed = habit_math.computed_entries_for(domain_habit, r_entries)
+        today_entry = computed.get(local.date())
+        if today_entry is not None and today_entry.value > 0:
+            continue
 
         due.append(
             DueReminder(

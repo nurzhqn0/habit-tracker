@@ -793,3 +793,105 @@ async def test_attach_existing_personal_habit_sync_and_preserve(client):
     assert habits_view_after[0]["entries"][str(TODAY)] == 2
     assert habits_view_after[0]["entries"][str(yesterday)] == 2
 
+
+async def test_room_habit_reminders_and_linking_lock(client):
+    owner = bearer(await login(client, 5095))
+    member = bearer(await login(client, 5096))
+    room = await make_room(client, owner)
+    await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=member)
+
+    # 1. Admin creates room habit with reminder
+    rh = (
+        await client.post(
+            f"/rooms/{room['id']}/habits",
+            json={
+                "name": "Meditation",
+                "question": "Did you meditate?",
+                "reminder_hour": 10,
+                "reminder_min": 30,
+                "reminder_days": 127,
+            },
+            headers=owner,
+        )
+    ).json()
+    assert rh["reminder_hour"] == 10
+    assert rh["reminder_min"] == 30
+    assert rh["question"] == "Did you meditate?"
+
+    # 2. Member has personal habit with own reminder
+    personal = (
+        await client.post(
+            "/habits",
+            json={
+                "name": "My Meditation",
+                "reminder_hour": 8,
+                "reminder_min": 0,
+                "reminder_days": 127,
+            },
+            headers=member,
+        )
+    ).json()
+    assert personal["reminder_hour"] == 8
+    assert personal["is_linked"] is False
+
+    # 3. Member links personal habit to room habit
+    link_res = await client.post(
+        f"/rooms/{room['id']}/habits/{rh['id']}/link",
+        json={"habit_id": personal["id"]},
+        headers=member,
+    )
+    assert link_res.status_code == 200
+
+    # 4. Personal habit's reminder is settled to room habit's reminder
+    linked_habit = (await client.get(f"/habits/{personal['id']}", headers=member)).json()
+    assert linked_habit["reminder_hour"] == 10
+    assert linked_habit["reminder_min"] == 30
+    assert linked_habit["question"] == "Did you meditate?"
+    assert linked_habit["is_linked"] is True
+
+    # 5. Member tries to edit reminder while linked -> error
+    bad_patch = await client.patch(
+        f"/habits/{personal['id']}",
+        json={"reminder_hour": 9},
+        headers=member,
+    )
+    assert bad_patch.status_code == 422
+    assert "managed by the room" in bad_patch.text
+
+    # Updating non-reminder fields is allowed
+    ok_patch = await client.patch(
+        f"/habits/{personal['id']}",
+        json={"name": "My Meditation Updated"},
+        headers=member,
+    )
+    assert ok_patch.status_code == 200
+    assert ok_patch.json()["name"] == "My Meditation Updated"
+
+    # 6. Admin updates room habit reminder
+    admin_patch = await client.patch(
+        f"/rooms/{room['id']}/habits/{rh['id']}",
+        json={"reminder_hour": 11, "reminder_min": 45},
+        headers=owner,
+    )
+    assert admin_patch.status_code == 200
+
+    # 7. Linked habit reflects updated room reminder
+    refreshed_habit = (await client.get(f"/habits/{personal['id']}", headers=member)).json()
+    assert refreshed_habit["reminder_hour"] == 11
+    assert refreshed_habit["reminder_min"] == 45
+
+    # 8. Member unlinks from room
+    await client.delete(f"/rooms/{room['id']}/habits/{rh['id']}/link", headers=member)
+
+    # 9. Member can now edit reminder again
+    unlinked_patch = await client.patch(
+        f"/habits/{personal['id']}",
+        json={"reminder_hour": 7, "reminder_min": 15},
+        headers=member,
+    )
+    assert unlinked_patch.status_code == 200
+    assert unlinked_patch.json()["reminder_hour"] == 7
+    assert unlinked_patch.json()["reminder_min"] == 15
+    assert unlinked_patch.json()["is_linked"] is False
+
+

@@ -215,6 +215,15 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
             {{ String(habit.reminder_hour).padStart(2, "0") }}:{{
               String(habit.reminder_min ?? 0).padStart(2, "0")
             }}
+            <span v-if="habit.is_linked" class="ml-1 text-[10px] opacity-75">(Room)</span>
+          </UBadge>
+          <UBadge
+            v-if="habit.is_linked"
+            variant="subtle"
+            color="primary"
+            icon="i-lucide-link-2"
+          >
+            Attached to room
           </UBadge>
           <span v-if="habit.question" class="italic"
             >“{{ habit.question }}”</span

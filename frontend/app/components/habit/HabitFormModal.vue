@@ -12,6 +12,7 @@ const toast = useToast();
 const saving = ref(false);
 
 const isEdit = computed(() => !!props.habit);
+const isLinked = computed(() => !!props.habit?.is_linked);
 
 const FREQ_PRESETS = [
   { label: "Every day", num: 1, den: 1 },
@@ -88,6 +89,7 @@ watch(open, (isOpen) => {
 });
 
 function toggleReminderDay(index: number) {
+  if (isLinked.value) return;
   form.reminder_days ^= 1 << index;
 }
 
@@ -120,7 +122,11 @@ async function submit() {
   try {
     if (isEdit.value && props.habit) {
       const body: Record<string, unknown> = { ...form };
-      if (!reminderEnabled.value) {
+      if (isLinked.value) {
+        delete body.reminder_hour;
+        delete body.reminder_min;
+        delete body.reminder_days;
+      } else if (!reminderEnabled.value) {
         delete body.reminder_hour;
         delete body.reminder_min;
         body.clear_reminder = true;
@@ -207,11 +213,14 @@ async function submit() {
           </div>
         </template>
 
-        <UFormField label="Reminder" hint="sent by the Telegram bot">
+        <UFormField
+          label="Reminder"
+          :hint="isLinked ? 'Managed by room habit (detach from room to edit)' : 'sent by the Telegram bot'"
+        >
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-3">
-              <USwitch v-model="reminderEnabled" />
-              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" />
+              <USwitch v-model="reminderEnabled" :disabled="isLinked" />
+              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" :disabled="isLinked" />
             </div>
             <div v-if="reminderEnabled" class="flex gap-1">
               <UButton
@@ -221,6 +230,7 @@ async function submit() {
                 :variant="(form.reminder_days >> index) & 1 ? 'solid' : 'outline'"
                 :color="(form.reminder_days >> index) & 1 ? 'primary' : 'neutral'"
                 :label="label"
+                :disabled="isLinked"
                 @click="toggleReminderDay(index)"
               />
             </div>

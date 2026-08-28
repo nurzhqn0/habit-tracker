@@ -1,7 +1,7 @@
 """Bridges DB rows to the pure domain engine: computed entries, scores, streaks, today."""
 
 from datetime import date as Date
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.domain.models.entry import Entry
@@ -98,7 +98,16 @@ def current_streak(habit: Habit, computed: dict[Date, Entry], today: Date) -> in
     if not streaks:
         return 0
     newest = streaks[0]
-    # Current streak = one still alive today or yesterday.
+    if habit.frequency.denominator == 7:
+        # For weekly habits (Monday to Sunday), a streak from the previous week
+        # stays alive throughout the current week until the next week starts.
+        this_monday = today - timedelta(days=today.weekday())
+        prev_sunday = this_monday - timedelta(days=1)
+        if newest.end >= prev_sunday:
+            return max(1, newest.length // 7)
+        return 0
     if (today - newest.end).days <= 1:
+        if habit.frequency.denominator in (30, 31):
+            return max(1, newest.length // habit.frequency.denominator)
         return newest.length
     return 0

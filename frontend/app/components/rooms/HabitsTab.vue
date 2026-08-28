@@ -94,6 +94,13 @@ async function deleteHabit() {
   }
 }
 
+function formatRoomStreak(streak: number, habit: RoomHabitWithLink["habit"]): string {
+  if (streak <= 0) return "";
+  if (habit.freq_den === 7) return `${streak}w`;
+  if (habit.freq_den >= 30) return `${streak}m`;
+  return `${streak}d`;
+}
+
 function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
   const sections: DropdownMenuItem[][] = [];
 
@@ -224,9 +231,9 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
               </p>
             </div>
             <div class="text-muted flex items-center gap-1.5 text-[11px]">
-              <span v-if="item.streak > 1" class="flex items-center gap-0.5">
+              <span v-if="item.streak >= 1" class="flex items-center gap-0.5">
                 <UIcon name="i-lucide-flame" class="size-3 text-amber-500" />
-                {{ item.streak }}d
+                {{ formatRoomStreak(item.streak, item.habit) }}
               </span>
               <span v-if="item.habit.type === 1">
                 {{ item.habit.target_type === 0 ? "≥" : "≤" }}

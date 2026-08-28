@@ -46,6 +46,7 @@ class HabitOut(HabitBase):
     uuid: str
     position: int
     created_at: datetime
+    is_linked: bool = False
 
 
 class HabitOverviewOut(BaseModel):
