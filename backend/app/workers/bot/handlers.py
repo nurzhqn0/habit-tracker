@@ -147,22 +147,13 @@ async def on_broadcast(message: Message) -> None:
     if not is_broadcast_admin(message.from_user):
         return
 
-
-    text_to_send: str | None = None
-    is_reply = message.reply_to_message is not None
-
-    if not is_reply:
-        parts = (message.text or "").split(maxsplit=1)
-        if len(parts) > 1 and parts[1].strip():
-            text_to_send = parts[1].strip()
-        else:
-            await message.answer(
-                "📢 <b>Broadcast Usage:</b>\n\n"
-                "• Send: <code>/broadcast &lt;message&gt;</code>\n"
-                "• Or reply to any message/media with <code>/broadcast</code> to forward it to all bot users.",
-                parse_mode="HTML",
-            )
-            return
+    if not message.reply_to_message:
+        await message.answer(
+            "⚠️ <b>Reply required:</b>\n"
+            "Please reply to the message (text, photo, media, etc.) you want to broadcast with <code>/broadcast</code>.",
+            parse_mode="HTML",
+        )
+        return
 
     assert session_factory is not None
     async with session_factory() as session:
@@ -182,17 +173,14 @@ async def on_broadcast(message: Message) -> None:
 
     sent_count = 0
     failed_count = 0
+    keyboard = message.reply_to_message.reply_markup or _open_app_keyboard()
 
     for tg_id in recipient_ids:
         try:
-            if is_reply and message.reply_to_message:
-                await message.reply_to_message.send_copy(chat_id=tg_id)
-            elif text_to_send and message.bot:
-                await message.bot.send_message(
-                    chat_id=tg_id,
-                    text=text_to_send,
-                    reply_markup=_open_app_keyboard(),
-                )
+            await message.reply_to_message.send_copy(
+                chat_id=tg_id,
+                reply_markup=keyboard,
+            )
             sent_count += 1
             await asyncio.sleep(0.05)
         except TelegramAPIError:
@@ -207,4 +195,5 @@ async def on_broadcast(message: Message) -> None:
         f"👥 <b>Total:</b> {len(recipient_ids)}",
         parse_mode="HTML",
     )
+
 
