@@ -4,6 +4,7 @@ definePageMeta({ layout: "dashboard" });
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+const auth = useAuthStore();
 const store = useRoomStore();
 const view = useRoomViewStore();
 const roomId = Number(route.params.id);
@@ -62,6 +63,7 @@ useHead({ title: computed(() => store.room?.name ?? "Room") });
 const inviteOpen = ref(false);
 const settingsOpen = ref(false);
 const deleteRoomOpen = ref(false);
+const leaveRoomOpen = ref(false);
 
 onMounted(async () => {
   try {
@@ -76,6 +78,19 @@ async function deleteRoom() {
   deleteRoomOpen.value = false;
   await store.deleteRoom();
   router.replace("/app/rooms");
+}
+
+async function leaveRoom() {
+  leaveRoomOpen.value = false;
+  try {
+    if (auth.user) {
+      await store.removeMember(auth.user.id);
+      router.replace("/app/rooms");
+      toast.add({ title: "Left room", color: "success" });
+    }
+  } catch {
+    toast.add({ title: "Could not leave room", color: "error" });
+  }
 }
 </script>
 
@@ -136,6 +151,18 @@ async function deleteRoom() {
               }
             "
           />
+          <UButton
+            v-if="!store.isOwner && store.room"
+            icon="i-lucide-log-out"
+            color="neutral"
+            variant="ghost"
+            aria-label="Leave room"
+            @click="
+              () => {
+                leaveRoomOpen = true;
+              }
+            "
+          />
         </template>
       </UDashboardNavbar>
     </template>
@@ -182,6 +209,14 @@ async function deleteRoom() {
         confirm-label="Delete room"
         confirm-icon="i-lucide-trash-2"
         @confirm="deleteRoom"
+      />
+      <ConfirmModal
+        v-model:open="leaveRoomOpen"
+        :title="`Leave “${store.room?.name}”?`"
+        description="You will no longer have access to this room or its shared habits."
+        confirm-label="Leave room"
+        confirm-icon="i-lucide-log-out"
+        @confirm="leaveRoom"
       />
     </template>
   </UDashboardPanel>
