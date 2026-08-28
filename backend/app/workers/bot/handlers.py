@@ -1,9 +1,9 @@
-"""aiogram handlers: /start account linking + inline Done/Skip/Later callbacks."""
-
+import asyncio
 from datetime import date as Date
 
 from aiogram import F, Router
-from aiogram.filters import CommandStart
+from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -23,6 +23,7 @@ from app.infrastructure.db.tables import UserRow
 from app.infrastructure.repositories.habit_repo import HabitRepo
 
 router = Router()
+
 
 # Filled by main.py at startup.
 session_factory: async_sessionmaker | None = None
@@ -133,3 +134,79 @@ async def on_entry_action(callback: CallbackQuery) -> None:
     if callback.message:
         suffix = "✅ Done" if action == "done" else "⏭ Skipped"
         await callback.message.edit_text(f"{callback.message.text}\n\n{suffix}")
+
+
+def is_admin_user(user) -> bool:
+    if not user or not getattr(user, "username", None):
+        return False
+    u = user.username.lstrip("@").lower()
+    admin = get_settings().admin_username.lstrip("@").lower()
+    return u == "nurzhqn0" or (bool(admin) and u == admin)
+
+
+@router.message(Command("broadcast"))
+async def on_broadcast(message: Message) -> None:
+    if not is_admin_user(message.from_user):
+        await message.answer("⛔ Access denied. The broadcast command is restricted to administrators.")
+        return
+
+    text_to_send: str | None = None
+    is_reply = message.reply_to_message is not None
+
+    if not is_reply:
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) > 1 and parts[1].strip():
+            text_to_send = parts[1].strip()
+        else:
+            await message.answer(
+                "📢 <b>Broadcast Usage:</b>\n\n"
+                "• Send: <code>/broadcast &lt;message&gt;</code>\n"
+                "• Or reply to any message/media with <code>/broadcast</code> to forward it to all bot users.",
+                parse_mode="HTML",
+            )
+            return
+
+    assert session_factory is not None
+    async with session_factory() as session:
+        result = await session.execute(
+            select(UserRow.telegram_id).where(
+                UserRow.bot_linked.is_(True),
+                UserRow.telegram_id.is_not(None),
+            )
+        )
+        recipient_ids = [row[0] for row in result.all()]
+
+    if not recipient_ids:
+        await message.answer("⚠️ No bot-linked users found to broadcast to.")
+        return
+
+    status_msg = await message.answer(f"🚀 Starting broadcast to {len(recipient_ids)} users...")
+
+    sent_count = 0
+    failed_count = 0
+
+    for tg_id in recipient_ids:
+        try:
+            if is_reply and message.reply_to_message:
+                await message.reply_to_message.send_copy(chat_id=tg_id)
+            elif text_to_send and message.bot:
+                await message.bot.send_message(
+                    chat_id=tg_id,
+                    text=text_to_send,
+                    reply_markup=_open_app_keyboard(),
+                )
+            sent_count += 1
+            await asyncio.sleep(0.05)
+        except TelegramAPIError:
+            failed_count += 1
+        except Exception:
+            failed_count += 1
+
+    await status_msg.edit_text(
+        f"📢 <b>Broadcast completed!</b>\n\n"
+        f"✅ <b>Delivered:</b> {sent_count}\n"
+        f"❌ <b>Failed:</b> {failed_count}\n"
+        f"👥 <b>Total:</b> {len(recipient_ids)}",
+        parse_mode="HTML",
+    )
+
