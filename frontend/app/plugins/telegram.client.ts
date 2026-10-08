@@ -54,8 +54,10 @@ export default defineNuxtPlugin(async () => {
 
   // Sign in with initData if there is no existing session.
   const auth = useAuthStore();
-  if (!auth.ready) await auth.restore();
   if (!auth.isLoggedIn) {
+    await auth.restore();
+  }
+  if (!auth.isLoggedIn && wa.initData) {
     try {
       await auth.loginWithTelegramMiniApp(wa.initData);
     } catch {

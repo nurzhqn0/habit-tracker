@@ -12,6 +12,7 @@ const colorMode = useColorMode();
 // instead of the default. This wins over Telegram's scheme in the Mini App too
 // — the plugin only paints the native chrome to match.
 onMounted(async () => {
+  if (!auth.isLoggedIn) return;
   const prefs = await apiFetch<Preferences>("/me/preferences").catch(() => null);
   if (prefs?.theme) colorMode.preference = prefs.theme;
 });
@@ -47,13 +48,16 @@ function isActive(to: string): boolean {
       </template>
 
       <template #footer="{ collapsed }">
-        <div class="flex w-full items-center gap-2" :class="collapsed ? 'flex-col' : ''">
+        <div v-if="auth.isLoggedIn" class="flex w-full items-center gap-2" :class="collapsed ? 'flex-col' : ''">
           <UAvatar :src="auth.user?.photo_url ?? undefined" :alt="auth.user?.first_name" size="sm" />
           <UTooltip v-if="!collapsed" :text="auth.user?.first_name" class="flex-1 min-w-0">
             <span class="block truncate text-sm text-muted">
               {{ auth.user?.first_name }}
             </span>
           </UTooltip>
+          <UColorModeButton v-if="!isMiniApp" />
+        </div>
+        <div v-else class="flex w-full justify-center">
           <UColorModeButton v-if="!isMiniApp" />
         </div>
       </template>

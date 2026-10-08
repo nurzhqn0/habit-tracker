@@ -62,6 +62,8 @@ export const useAuthStore = defineStore("auth", {
           // navigation retries instead of treating it as logged out.
           if (status !== 401 && status !== 403) return;
         }
+      } else {
+        this.user = null;
       }
       this.ready = true;
     },

@@ -4,14 +4,59 @@ const ACCESS_COOKIE = "hf_access";
 const REFRESH_COOKIE = "hf_refresh";
 
 export function useAuthTokens() {
-  const access = useCookie<string | null>(ACCESS_COOKIE, {
+  const cookieAccess = useCookie<string | null>(ACCESS_COOKIE, {
     maxAge: 60 * 60 * 24 * 30,
-    sameSite: "lax",
+    sameSite: "none",
+    secure: true,
   });
-  const refresh = useCookie<string | null>(REFRESH_COOKIE, {
+  const cookieRefresh = useCookie<string | null>(REFRESH_COOKIE, {
     maxAge: 60 * 60 * 24 * 30,
-    sameSite: "lax",
+    sameSite: "none",
+    secure: true,
   });
+
+  const access = computed({
+    get: () => {
+      if (cookieAccess.value) return cookieAccess.value;
+      if (import.meta.client) {
+        try {
+          return localStorage.getItem(ACCESS_COOKIE);
+        } catch {}
+      }
+      return null;
+    },
+    set: (val: string | null) => {
+      cookieAccess.value = val;
+      if (import.meta.client) {
+        try {
+          if (val) localStorage.setItem(ACCESS_COOKIE, val);
+          else localStorage.removeItem(ACCESS_COOKIE);
+        } catch {}
+      }
+    },
+  });
+
+  const refresh = computed({
+    get: () => {
+      if (cookieRefresh.value) return cookieRefresh.value;
+      if (import.meta.client) {
+        try {
+          return localStorage.getItem(REFRESH_COOKIE);
+        } catch {}
+      }
+      return null;
+    },
+    set: (val: string | null) => {
+      cookieRefresh.value = val;
+      if (import.meta.client) {
+        try {
+          if (val) localStorage.setItem(REFRESH_COOKIE, val);
+          else localStorage.removeItem(REFRESH_COOKIE);
+        } catch {}
+      }
+    },
+  });
+
   return { access, refresh };
 }
 

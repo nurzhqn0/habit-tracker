@@ -15,6 +15,7 @@ import { paletteColor } from "~/composables/usePalette";
 definePageMeta({ layout: "dashboard" });
 useHead({ title: "Habits" });
 
+const auth = useAuthStore();
 const store = useHabitsStore();
 const toast = useToast();
 
@@ -48,14 +49,23 @@ async function load() {
   await store.loadOverview(range[range.length - 1]!, range[0]!);
 }
 
-onMounted(async () => {
-  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(
-    () => null,
-  );
+async function fetchAppData() {
+  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(() => null);
   await load().catch(() =>
     toast.add({ title: "Could not load habits", color: "error" }),
   );
+}
+
+onMounted(() => {
+  if (auth.isLoggedIn) fetchAppData();
 });
+
+watch(
+  () => auth.isLoggedIn,
+  (loggedIn) => {
+    if (loggedIn) fetchAppData();
+  },
+);
 
 watch(period, () => {
   load().catch(() =>
@@ -204,7 +214,19 @@ async function onDragEnd() {
     </template>
 
     <template #body>
-      <div v-if="store.loading" class="flex justify-center py-16">
+      <div
+        v-if="!auth.isLoggedIn"
+        class="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center"
+      >
+        <UIcon name="i-lucide-activity" class="size-12 text-primary" />
+        <p class="text-highlighted text-xl font-semibold">Sign in to HabitFlow</p>
+        <p class="text-muted text-sm">
+          Track habits and streaks across all your devices.
+        </p>
+        <AuthTelegramLoginButton />
+      </div>
+
+      <div v-else-if="store.loading" class="flex justify-center py-16">
         <UIcon
           name="i-lucide-loader-circle"
           class="text-muted size-6 animate-spin"
