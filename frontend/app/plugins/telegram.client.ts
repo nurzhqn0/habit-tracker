@@ -3,13 +3,20 @@
 // backend to sign the user in, and adopt Telegram's theme + native chrome.
 
 function loadSdk(): Promise<void> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     if (window.Telegram?.WebApp) return resolve();
+    const timer = setTimeout(() => resolve(), 2500);
     const script = document.createElement("script");
-    script.src = "https://telegram.org/js/telegram-web-app.js";
+    script.src = "/telegram-web-app.js";
     script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Telegram SDK failed to load"));
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      resolve();
+    };
     document.head.appendChild(script);
   });
 }
@@ -59,17 +66,19 @@ export default defineNuxtPlugin(async () => {
   };
   watch(() => colorMode.value, paintChrome, { immediate: true });
 
-  // Sign in with initData if there is no existing session.
+  // Sign in with initData if opened in Telegram Mini App.
   const auth = useAuthStore();
-  if (!auth.isLoggedIn) {
-    await auth.restore();
-  }
-  if (!auth.isLoggedIn && wa.initData) {
+  if (wa.initData) {
     try {
       await auth.loginWithTelegramMiniApp(wa.initData);
-    } catch {
-      // Fall through — the normal login UI still renders.
+    } catch (e) {
+      console.warn("Telegram Mini App auth failed:", e);
+      if (!auth.isLoggedIn) {
+        await auth.restore();
+      }
     }
+  } else if (!auth.isLoggedIn) {
+    await auth.restore();
   }
 
   const router = useRouter();

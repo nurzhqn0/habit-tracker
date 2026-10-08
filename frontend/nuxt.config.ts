@@ -25,7 +25,11 @@ export default defineNuxtConfig({
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       ],
       script: [
-        { src: "https://telegram.org/js/telegram-web-app.js" },
+        { src: "/telegram-web-app.js" },
+        {
+          innerHTML:
+            "try{if(window.Telegram&&window.Telegram.WebApp){window.Telegram.WebApp.ready();}}catch(e){}",
+        },
       ],
     },
   },

@@ -16,6 +16,7 @@ export const useAuthStore = defineStore("auth", {
       access.value = response.access_token;
       refresh.value = response.refresh_token;
       this.user = response.user;
+      this.ready = true;
     },
 
     async loginWithTelegram(idToken: string) {
