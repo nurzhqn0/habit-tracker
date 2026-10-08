@@ -24,6 +24,9 @@ export default defineNuxtConfig({
         { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       ],
+      script: [
+        { src: "https://telegram.org/js/telegram-web-app.js" },
+      ],
     },
   },
   icon: {

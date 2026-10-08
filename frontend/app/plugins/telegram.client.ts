@@ -22,23 +22,30 @@ export default defineNuxtPlugin(async () => {
   }
 
   const wa = window.Telegram?.WebApp;
-  if (!wa?.initData) return; // Opened outside Telegram — nothing native to do.
+  if (!wa) return;
+
+  // Signal Telegram immediately to dismiss the native loading spinner!
+  try {
+    wa.ready();
+    wa.expand?.();
+    wa.disableVerticalSwipes?.();
+    wa.enableClosingConfirmation?.();
+  } catch (e) {
+    console.warn("Telegram WebApp init:", e);
+  }
+
+  // Fullscreen on mobile only (Bot API 8.0+). Desktop/web are unsupported.
+  try {
+    const MOBILE = new Set(["ios", "android"]);
+    if (wa.isVersionAtLeast?.("8.0") && MOBILE.has(wa.platform ?? "")) {
+      wa.requestFullscreen?.();
+    }
+  } catch {}
 
   const { isMiniApp } = useTelegram();
   isMiniApp.value = true;
 
-  wa.ready();
-  wa.expand();
-  wa.disableVerticalSwipes?.();
-  wa.enableClosingConfirmation();
-
-  // Fullscreen on mobile only (Bot API 8.0+). Desktop/web are unsupported and
-  // ignore it; safe-area insets are auto-exposed by the SDK as CSS vars that the
-  // app shell consumes (see assets/css/main.css --app-inset-*).
-  const MOBILE = new Set(["ios", "android"]);
-  if (wa.isVersionAtLeast?.("8.0") && MOBILE.has(wa.platform ?? "")) {
-    wa.requestFullscreen?.();
-  }
+  if (!wa.initData) return; // Opened outside Telegram bot context — nothing native to auth.
 
   // Paint Telegram's native chrome to match the app's resolved theme. The
   // theme itself follows the user's saved preference (applied by the dashboard
