@@ -1,66 +1,85 @@
-# CLAUDE.md
+# HabitFlow: working rules for Claude
 
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+Web rebuild of Loop Habit Tracker (uHabits), shipped as a Telegram Mini App. Public repo (`nurzhqn0/habit-tracker`, branch `main`), GPL-3.0-or-later because the engine derives from `uhabits-core`.
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+- `backend/`: FastAPI, async SQLAlchemy, SQLite (WAL), Alembic. Layers `app/domain` (pure engine), `app/application`, `app/infrastructure`, `app/api`.
+- Bot: aiogram worker with APScheduler, `app/workers/bot/`, a separate process sharing the SQLite file.
+- `frontend/`: Nuxt 4, Vue 3, Nuxt UI v4, Pinia, custom SVG charts.
+- Auth: Mini App `initData`, Telegram Login (popup, redirect fallback), JWT access plus rotating refresh tokens.
+- Features: habits (yes/no and measurable), statistics, rooms with roles and leaderboard, reminders, Excel and Loop CSV export, CSV import, single admin by `ADMIN_USERNAME`.
 
-## 1. Think Before Coding
+## State
+Live at `habitflow.devhouse.kz`. Stage board, backlog and history: `docs/stages/README.md`. Keep that board true; it is the record of what is done and what is next.
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
+As of 2026-12-03 the CI dependency audit steps fail (stage 01).
 
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-## 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- Never ever add Claude as a co-author
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
+## Commands
 ```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
+make migrate            # alembic upgrade head
+make api                # FastAPI on :8000
+make web                # Nuxt on :3000
+make bot                # bot worker (needs BOT_TOKEN)
+make dev                # api + bot in Docker, Nuxt on the host
+bash scripts/check.sh   # the gate: path guard, ruff, pytest, nuxt build, Playwright
+cd backend && uv run pytest -q
+cd backend && uv run python scripts/seed.py   # demo data
 ```
+End-to-end driving and screenshots: the `verify` skill in `.claude/skills/verify/`. Frontend component work: read `.agents/skills/nuxt-ui/` first.
 
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+Secrets live in `.env`, `frontend/.env` and the server's `.env`. All are git-ignored. Never print or commit them.
 
----
+## When to ask
+The user authorized agents (2026-12-03) to commit, push, open PRs, review, and merge to `main` without asking. Ask first only where a revert does not undo the harm:
+- Anything that touches production: any VPS step, the live database, the live bot, BotFather settings, DNS, certificates.
+- Anything that sends a message to real users, including `/broadcast` and running a local bot with the production token.
+- Deleting data or backups, or a migration that drops or rewrites stored data.
+- A change to engine scoring, streak or entry semantics. It breaks parity with uHabits and changes users' numbers.
+- Spending money.
 
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+Workflow steps 2 and 8 add two more stop points. Everywhere else, pick the reading the spec supports, write it and the reading you rejected in the PR body, and proceed. The user corrects in review.
+
+## Scope of a change
+- State assumptions. Build what the goal and its done check need, nothing speculative.
+- Add no package, env var, endpoint, or flag that the spec or request does not name.
+- If a simpler approach meets the goal, or the request conflicts with a rule here, say so in the PR body and build the simpler one.
+- Match the surrounding style. Don't reformat or "improve" code next to your change.
+- Every changed line traces to the goal. Bugs, dead code, or stale docs you notice elsewhere go in the PR body as follow-ups, and on the stage board if worth doing.
+- Remove what your own change orphaned (imports, helpers, tests, fixtures). Pre-existing dead code stays.
+- deslop and no-comments act only on lines this diff wrote.
+
+## Workflow: one change, one PR
+Model roles come from `~/.claude/rules/pstack-models.md`. Where `AGENTS.md` or `README.md` disagrees, this file wins.
+
+1. **Pick.** Work the user asked for, else the lowest-numbered `ready` stage. Branch from an up-to-date `main`: `s<NN>-<slug>` for a stage, `fix/<slug>` or `feat/<slug>` otherwise.
+2. **Spec.** Stage work has a spec in `docs/stages/` (see `TEMPLATE.md`). No falsifiable done check: **spec-interview** first. An `idea` row is not permission to build. Features and fixes with a cheap test path: **tdd**, failing test first. A refactor keeps the same tests green before and after.
+3. **Build.** Main session delegates to `nrzhn-stack:poteto-agent` (role line `feature, refactoring` or `bug-fix`). The brief names the goal and the check that proves it done. Subagents don't commit.
+4. **Clean.** `/nrzhn-stack:deslop`, then **no-comments**.
+5. **Gate.** On the cleaned tree, `bash scripts/check.sh` ends with `== GATE PASSED`. A run with `CHECK_ALLOW_SKIP=1` never counts. Then the main session runs the spec's Verification itself, and `/verify` for any change a user can see (not for docs or tests only). A fix after review reruns steps 4 and 5.
+6. **Commit.** `type(scope): message`, matching `git log`. Stage explicit paths, never `git add -A` or `-f`. After staging, run `sh scripts/check_paths.sh`. Never add Claude as a co-author.
+7. **PR.** `git push -u origin <branch>`, then `gh pr create --base main`. The title is the squash commit subject. Body follows `.github/pull_request_template.md`. The PR updates the stage board row.
+8. **Review.** **interrogate** (read-only reviewers) on the PR diff. Contested design: **arena**. Judge each finding on its merits. At most 2 fix rounds, then stop and ask the user.
+9. **Merge.** Review has no open real findings, the gate is green on the final commit, and CI is green: `gh pr merge --squash --delete-branch`, then pull `main`. Until stage 01 is done, CI is red, so only stage 01 merges. One exception, approved by the user on 2026-12-03: the PR that introduced this file merges with only the two audit steps red.
+10. **Report.** What merged, the gate output, assumptions, follow-ups, anything skipped, and the deploy commands if the change needs them.
+
+Never: push to `main` directly, force-push, skip hooks, merge on a failing check, weaken or delete a check to make it pass.
+
+## Rules
+- **Engine**: `app/domain/` is pure, no IO and no framework imports. It is a line-by-line port of `uhabits-core`. Tests in `backend/app/tests/unit/domain/` hold parity at 1e-6; never edit an expected value to make them pass.
+- **Derived data**: scores, streaks and auto entries are computed, never stored.
+- **Entry values**: `UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3`. Numeric values are stored times 1000.
+- **Dates**: "today" comes from the user's timezone preference, never the server's date. Weeks run Monday to Sunday.
+- **Schema**: a change is a new file in `backend/alembic/versions/`. Never edit an applied one. `0001` creates tables from current metadata, so later revisions check with `sa.inspect` before adding or dropping. Production migrates on api start.
+- **Authorization**: the backend enforces it. Frontend gating (admin nav, room roles) is cosmetic. `ADMIN_USERNAME` empty means admin is disabled.
+- **Bot from the API**: read it as `getattr(request.app.state, "bot", None)`. Test fixtures skip the lifespan.
+- **Production guard**: `app/main.py` refuses a weak `JWT_SECRET` or `TEST_MODE` in production. Keep it.
+- **Tests**: no network calls. Integration tests use in-memory SQLite and the Telegram fakes in `app/tests/integration/conftest.py`. A UI change that moves what `frontend/e2e/smoke.spec.ts` drives updates the test in the same PR.
+- **Telegram framing**: the app runs inside Telegram's iframe and in-app browser. A CSP or header change updates `nginx/*.example` and is listed under deploy steps.
+- **Public repo**: no secrets, certificates, databases, backups, server addresses or key file names. `scripts/check_paths.sh` guards the paths.
+
+## Deploy
+The user's VPS, Docker Compose. Runbook `DEPLOY.md`.
+- Merging does **not** deploy today. The user runs every VPS step. Give the commands, don't run them on the server. Stage 02 (`docs/stages/02-auto-deploy.md`) changes this; its PR rewrites this section.
+- Back up first: `make backup`, then `git pull && docker compose up -d --build`.
+- `nginx/nginx.conf` and `nginx/certs/` are server-local. A template change must be copied over by hand.
+- The compose nginx also serves other projects on `habit-tracker_default`. `docker compose down` takes them offline too. Never rename the `nginx`, `api`, `frontend`, `bot` services without checking, and no other project on that network may use those names (it hijacks traffic).
+- New env vars go in `.env.example`, both compose files, and the deploy steps in your report.
