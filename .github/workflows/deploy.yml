@@ -1,0 +1,73 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A run that will be skipped gets its own group: joining the shared one would
+# cancel a pending real deploy.
+concurrency:
+  group: >-
+    ${{ github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    'production-deploy' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  risk:
+    # A fork's branch named main also triggers workflow_run: it must not deploy.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.classify.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: classify
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          deployed=$(curl -fsS --max-time 20 https://habitflow.devhouse.kz/health | jq -r '.commit // empty') || deployed=
+          verdict=risky
+          if [[ $deployed =~ ^[0-9a-f]{40}$ ]] &&
+            git show "$deployed:scripts/deploy_risk.sh" >"$RUNNER_TEMP/deployed_deploy_risk.sh"; then
+            verdict=$(sh "$RUNNER_TEMP/deployed_deploy_risk.sh" "$deployed" "$SHA") || verdict=risky
+          fi
+          environment=production-approval
+          if [ "$verdict" = safe ]; then environment=production; fi
+          echo "deployed=${deployed:-unknown} new=$SHA verdict=$verdict"
+          echo "environment=$environment" >>"$GITHUB_OUTPUT"
+
+  deploy:
+    needs: risk
+    runs-on: ubuntu-latest
+    environment: ${{ needs.risk.outputs.environment }}
+    steps:
+      - name: Deploy over SSH
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" >~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "deploy $SHA"

@@ -38,7 +38,7 @@ The user authorized agents (2026-12-03) to commit, push, open PRs, review, and m
 - A change to engine scoring, streak or entry semantics. It breaks parity with uHabits and changes users' numbers.
 - Spending money.
 - GitHub repository settings: branch protection, environments, Actions secrets, visibility. Approving a waiting deployment is the user's alone.
-- Any change to a deploy workflow or `scripts/deploy*.sh` once they exist.
+- Any change to `.github/workflows/deploy.yml` or `scripts/deploy*.sh`. Other merges need no question although they now deploy: a risky change waits in `production-approval` for the user's approval, which agents never give.
 
 Workflow steps 2 and 8 add two more stop points. Everywhere else, pick the reading the spec supports, write it and the reading you rejected in the PR body, and proceed. The user corrects in review.
 
@@ -83,8 +83,10 @@ Never: push to `main` directly, force-push, skip hooks, merge on a failing check
 
 ## Deploy
 The user's VPS, Docker Compose. Runbook `DEPLOY.md`.
-- Merging does **not** deploy today. The user runs every VPS step. Give the commands, don't run them on the server. Stage 02 (`docs/stages/02-auto-deploy.md`) changes this; its PR rewrites this section.
-- Back up first: `make backup`, then `git pull && docker compose up -d --build`.
+- Merging to `main` **deploys**. Once CI passes, `.github/workflows/deploy.yml` has the server back up the database, build, start and health-check that commit. A failure rolls back, except when the change includes a migration.
+- A change `scripts/deploy_risk.sh` calls risky waits in `production-approval`. Only the user approves it. A waiting deploy holds back later ones.
+- The server runs its own installed copy of `scripts/deploy.sh`. A change to it does nothing until the user reinstalls it (`DEPLOY.md` step 9a).
+- The user runs every VPS step. Give the commands, don't run them on the server. Manual update: `DEPLOY.md` step 9.
 - `nginx/nginx.conf` and `nginx/certs/` are server-local. A template change must be copied over by hand.
 - The compose nginx also serves other projects on `habit-tracker_default`. `docker compose down` takes them offline too. Never rename the `nginx`, `api`, `frontend`, `bot` services without checking, and no other project on that network may use those names (it hijacks traffic).
-- New env vars go in `.env.example`, both compose files, and the deploy steps in your report.
+- New env vars go in `.env.example`, both compose files, and the deploy steps in your report. `GIT_SHA` is the exception: set per build, so a value in `.env` would be stale.

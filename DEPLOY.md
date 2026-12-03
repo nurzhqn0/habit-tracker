@@ -121,7 +121,7 @@ Create it from the HTTP example first:
 cp nginx/nginx.conf.example nginx/nginx.conf
 docker compose up -d --build
 docker compose ps          # nginx, api, frontend "Up"; api "healthy"; bot "Up"
-curl -s localhost/health   # {"status":"ok"}
+curl -s localhost/health   # {"status":"ok","commit":""}
 ```
 
 The site is now reachable at `http://habitflow.example.com`. Telegram login will not
@@ -244,16 +244,135 @@ docker compose up -d
 
 ## 9. Updating the app
 
+With auto-deploy set up (9a) a merge does this for you. By hand:
+
 ```bash
 cd ~/habit-tracker
 make backup                          # snapshot before anything else
 git pull
+export GIT_SHA=$(git rev-parse HEAD) # reported by /health
 docker compose up -d --build         # rebuild changed images; alembic migrates on api start
 docker compose ps                    # confirm healthy
 ```
 
-Rollback = `git checkout <previous-tag-or-sha>` + same command (plus DB restore if a
-migration changed the schema).
+Rollback = `git reset --keep <previous-sha>`, then the `export` and `docker compose`
+lines above (plus DB restore if a migration changed the schema). Stay on `main`:
+auto-deploy refuses a detached checkout.
+
+## 9a. Auto-deploy on merge
+
+When CI passes on `main`, `.github/workflows/deploy.yml` asks the server over SSH to
+run `deploy <sha>`. The server backs up the database into `backups/`, moves `main`,
+builds, starts, reloads nginx and checks health. nginx is stopped while the new api
+starts, so everything behind it is briefly unreachable, as with a manual update.
+
+| Result | What happens |
+|---|---|
+| Change is safe (`scripts/deploy_risk.sh`) | Deploys with no click (environment `production`) |
+| Change is risky, or the running commit is unknown | Waits for your approval (`production-approval`) |
+| Build fails | `main` goes back, running containers are not touched |
+| Not healthy, no migration in the change | Previous commit is rebuilt and started |
+| Not healthy, change has a migration | **No rollback.** `main` stays, you decide |
+
+A deploy waiting for approval holds back every later one: approve or reject it. The
+CI log shows only the script's own messages. For the cause, run `docker compose ps`
+and `docker compose logs` on the server.
+
+### One-time setup
+
+`<user>` is the server account that owns the checkout and can run `docker` without
+sudo, `<host>` the server's SSH address (port 22), `<app-dir>` the absolute path of
+the checkout (no spaces). Do not write the real values into this repository.
+
+**1. Check the server.** On the server, as `<user>`:
+
+```bash
+cd <app-dir>
+git branch --show-current        # main
+git status --short               # no modified tracked files
+docker compose ps                # works without sudo
+curl -sS --resolve habitflow.devhouse.kz:443:127.0.0.1 https://habitflow.devhouse.kz/health
+```
+
+The last command is how a deploy checks health. It must print `{"status":"ok",...}`
+with no certificate error, or every deploy will fail and roll back.
+
+**2. Create the key.** On your machine, in the repo checkout that has
+`scripts/deploy.sh`. Keep the same shell open until step 8.
+
+```bash
+keydir=$(mktemp -d)              # outside the repo
+ssh-keygen -t ed25519 -N '' -C habitflow-deploy -f "$keydir/key"
+```
+
+**3. Install the script**, root-owned, so a merge cannot change what runs on the
+host. Repeat this step by hand whenever `scripts/deploy.sh` changes.
+
+```bash
+scp scripts/deploy.sh <user>@<host>:habitflow-deploy
+ssh -t <user>@<host> 'sudo install -o root -g root -m 0755 habitflow-deploy /usr/local/bin/habitflow-deploy && rm habitflow-deploy'
+```
+
+**4. Authorize the key for that one command:**
+
+```bash
+printf 'restrict,command="/usr/local/bin/habitflow-deploy <app-dir> https://habitflow.devhouse.kz" %s\n' "$(cat "$keydir/key.pub")" \
+  | ssh <user>@<host> 'cat >> ~/.ssh/authorized_keys'
+```
+
+**5. Capture the host key and verify it.** The two fingerprints must match.
+
+```bash
+ssh-keyscan -t ed25519 <host> > "$keydir/known_hosts"
+ssh-keygen -lf "$keydir/known_hosts"
+# on the server, through a session you already trust:
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Then confirm the key can do nothing else. This must print `deploy: refused: ...`:
+
+```bash
+ssh -i "$keydir/key" -o IdentitiesOnly=yes -o UserKnownHostsFile="$keydir/known_hosts" \
+  -o StrictHostKeyChecking=yes <user>@<host> id
+```
+
+**6. Create the two environments**, both limited to branch `main`, with you as the
+required reviewer of `production-approval`:
+
+```bash
+repo=nurzhqn0/habit-tracker
+me=$(gh api user --jq .id)       # run while gh is logged in as you
+branches='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
+
+echo "{$branches}" \
+  | gh api -X PUT "repos/$repo/environments/production" --input -
+echo "{\"reviewers\":[{\"type\":\"User\",\"id\":$me}],$branches}" \
+  | gh api -X PUT "repos/$repo/environments/production-approval" --input -
+
+for env in production production-approval; do
+  gh api -X POST "repos/$repo/environments/$env/deployment-branch-policies" -f name=main -f type=branch
+done
+```
+
+**7. Set the four secrets in both environments:**
+
+```bash
+for env in production production-approval; do
+  gh secret set DEPLOY_HOST --env "$env" --repo "$repo" --body '<host>'
+  gh secret set DEPLOY_USER --env "$env" --repo "$repo" --body '<user>'
+  gh secret set DEPLOY_SSH_KEY --env "$env" --repo "$repo" < "$keydir/key"
+  gh secret set DEPLOY_KNOWN_HOSTS --env "$env" --repo "$repo" < "$keydir/known_hosts"
+done
+```
+
+**8. Delete the local private key:**
+
+```bash
+rm -rf "$keydir"
+```
+
+To switch auto-deploy off, remove the `habitflow-deploy` line from
+`~/.ssh/authorized_keys` on the server.
 
 ## 10. Operations cheat sheet
 

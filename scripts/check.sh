@@ -22,6 +22,8 @@ skip() { # <suite> <reason>
 }
 
 run paths "sh scripts/check_paths.sh"
+run deploy-risk "sh scripts/test_deploy_risk.sh"
+run deploy "sh scripts/test_deploy.sh"
 
 if command -v uv >/dev/null; then
   run backend-lint "cd backend && uv run ruff check app scripts"

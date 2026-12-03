@@ -15,7 +15,10 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-}
     environment:
       ENVIRONMENT: production
       DATABASE_URL: sqlite+aiosqlite:////srv/app/data/habitflow.db
