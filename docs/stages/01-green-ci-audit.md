@@ -24,5 +24,8 @@ cd frontend && npm audit --omit=dev --audit-level=high
 - `docker compose build` succeeds (the images resolve the new locks).
 - CI on the PR is green.
 
+## After merge
+Protect `main` (approved by the user on 2026-12-03): require a pull request and the `backend`, `frontend` and `e2e` checks, no approving review, applies to admins, no force-push or deletion.
+
 ## Deploy notes
 Rebuild images on the server (`DEPLOY.md` section 9).

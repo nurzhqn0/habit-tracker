@@ -17,6 +17,8 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 07 | `routers/avatars.py` reads `app.state.bot` directly; use `getattr` as `rooms.py` does | idea | |
 | 08 | Prettier: about 40 frontend files are unformatted, no format check in the gate | idea | |
 | 09 | Security notes from 2026-07-06: CSV formula injection, per-process replay guard, CSP `unsafe-inline` | idea | |
+| 10 | `/broadcast` is gated on a hardcoded username, not `ADMIN_USERNAME` | idea | |
+| 11 | `routers/rooms.py` defaults `to_date` to the server date, not the user's today | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 

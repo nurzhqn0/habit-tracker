@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 export NUXT_PUBLIC_BOT_USERNAME= NUXT_PUBLIC_TG_CLIENT_ID= NUXT_PUBLIC_ADMIN_USERNAME=
 
 failed=()
+skipped=0
 
 run() { # <suite> <command>
   echo "== $1"
@@ -16,6 +17,7 @@ run() { # <suite> <command>
 
 skip() { # <suite> <reason>
   echo "== $1: SKIPPED ($2)"
+  skipped=$((skipped + 1))
   [ "${CHECK_ALLOW_SKIP:-0}" = 1 ] || failed+=("$1")
 }
 
@@ -45,4 +47,8 @@ if [ ${#failed[@]} -gt 0 ]; then
   echo "== GATE FAILED: ${failed[*]}"
   exit 1
 fi
-echo "== GATE PASSED"
+if [ "$skipped" -gt 0 ]; then
+  echo "== INCOMPLETE: $skipped suite(s) skipped, this is not a gate pass"
+else
+  echo "== GATE PASSED"
+fi

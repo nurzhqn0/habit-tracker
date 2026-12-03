@@ -18,8 +18,9 @@ As of 2026-12-03 the CI dependency audit steps fail (stage 01).
 make migrate            # alembic upgrade head
 make api                # FastAPI on :8000
 make web                # Nuxt on :3000
-make bot                # bot worker (needs BOT_TOKEN)
-make dev                # api + bot in Docker, Nuxt on the host
+make bot                # bot worker. Ask first: BOT_TOKEN in .env may be the live bot
+make dev                # api + bot in Docker, Nuxt on the host. Ask first, same reason
+make dev-up             # api only in Docker, no bot
 bash scripts/check.sh   # the gate: path guard, ruff, pytest, nuxt build, Playwright
 cd backend && uv run pytest -q
 cd backend && uv run python scripts/seed.py   # demo data
@@ -35,13 +36,16 @@ The user authorized agents (2026-12-03) to commit, push, open PRs, review, and m
 - Deleting data or backups, or a migration that drops or rewrites stored data.
 - A change to engine scoring, streak or entry semantics. It breaks parity with uHabits and changes users' numbers.
 - Spending money.
+- GitHub repository settings: branch protection, environments, Actions secrets, visibility. Approving a waiting deployment is the user's alone.
+- Any change to a deploy workflow or `scripts/deploy*.sh` once they exist.
 
 Workflow steps 2 and 8 add two more stop points. Everywhere else, pick the reading the spec supports, write it and the reading you rejected in the PR body, and proceed. The user corrects in review.
 
 ## Scope of a change
 - State assumptions. Build what the goal and its done check need, nothing speculative.
 - Add no package, env var, endpoint, or flag that the spec or request does not name.
-- If a simpler approach meets the goal, or the request conflicts with a rule here, say so in the PR body and build the simpler one.
+- If a simpler approach meets the goal, say so in the PR body and build the simpler one.
+- If the request conflicts with a rule here, stop and ask.
 - Match the surrounding style. Don't reformat or "improve" code next to your change.
 - Every changed line traces to the goal. Bugs, dead code, or stale docs you notice elsewhere go in the PR body as follow-ups, and on the stage board if worth doing.
 - Remove what your own change orphaned (imports, helpers, tests, fixtures). Pre-existing dead code stays.
@@ -55,21 +59,21 @@ Model roles come from `~/.claude/rules/pstack-models.md`. Where `AGENTS.md` or `
 3. **Build.** Main session delegates to `nrzhn-stack:poteto-agent` (role line `feature, refactoring` or `bug-fix`). The brief names the goal and the check that proves it done. Subagents don't commit.
 4. **Clean.** `/nrzhn-stack:deslop`, then **no-comments**.
 5. **Gate.** On the cleaned tree, `bash scripts/check.sh` ends with `== GATE PASSED`. A run with `CHECK_ALLOW_SKIP=1` never counts. Then the main session runs the spec's Verification itself, and `/verify` for any change a user can see (not for docs or tests only). A fix after review reruns steps 4 and 5.
-6. **Commit.** `type(scope): message`, matching `git log`. Stage explicit paths, never `git add -A` or `-f`. After staging, run `sh scripts/check_paths.sh`. Never add Claude as a co-author.
+6. **Commit.** `type(scope): message`, matching `git log`. Stage explicit paths, never `git add -A` or `-f`. Run `sh scripts/check_paths.sh` after staging and again after committing, before any push. Never add Claude as a co-author.
 7. **PR.** `git push -u origin <branch>`, then `gh pr create --base main`. The title is the squash commit subject. Body follows `.github/pull_request_template.md`. The PR updates the stage board row.
 8. **Review.** **interrogate** (read-only reviewers) on the PR diff. Contested design: **arena**. Judge each finding on its merits. At most 2 fix rounds, then stop and ask the user.
-9. **Merge.** Review has no open real findings, the gate is green on the final commit, and CI is green: `gh pr merge --squash --delete-branch`, then pull `main`. Until stage 01 is done, CI is red, so only stage 01 merges. One exception, approved by the user on 2026-12-03: the PR that introduced this file merges with only the two audit steps red.
+9. **Merge.** Review has no open real findings, the gate is green on the final commit, and CI is green: `gh pr merge --squash --delete-branch`, then pull `main`. Until stage 01 is done, the two audit steps are red and CI skips `e2e`, so only stage 01 merges. One exception, approved by the user on 2026-12-03: the PR that introduced this file merges that way, on the local gate.
 10. **Report.** What merged, the gate output, assumptions, follow-ups, anything skipped, and the deploy commands if the change needs them.
 
-Never: push to `main` directly, force-push, skip hooks, merge on a failing check, weaken or delete a check to make it pass.
+Never: push to `main` directly, force-push, skip hooks, merge on a failing check, weaken, skip or delete a check or test to make it pass, run `git clean -x` or anything else that deletes ignored files (`.env`, local databases).
 
 ## Rules
 - **Engine**: `app/domain/` is pure, no IO and no framework imports. It is a line-by-line port of `uhabits-core`. Tests in `backend/app/tests/unit/domain/` hold parity at 1e-6; never edit an expected value to make them pass.
 - **Derived data**: scores, streaks and auto entries are computed, never stored.
 - **Entry values**: `UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3`. Numeric values are stored times 1000.
-- **Dates**: "today" comes from the user's timezone preference, never the server's date. Weeks run Monday to Sunday.
+- **Dates**: "today" comes from the user's timezone preference, never the server's date (`routers/rooms.py` still breaks this once; don't copy it). Weeks run Monday to Sunday.
 - **Schema**: a change is a new file in `backend/alembic/versions/`. Never edit an applied one. `0001` creates tables from current metadata, so later revisions check with `sa.inspect` before adding or dropping. Production migrates on api start.
-- **Authorization**: the backend enforces it. Frontend gating (admin nav, room roles) is cosmetic. `ADMIN_USERNAME` empty means admin is disabled.
+- **Authorization**: the backend enforces it. Frontend gating (admin nav, room roles) is cosmetic. `ADMIN_USERNAME` empty means admin is disabled. Exception: the bot's `/broadcast` has a hardcoded username in `workers/bot/handlers.py`.
 - **Bot from the API**: read it as `getattr(request.app.state, "bot", None)`. Test fixtures skip the lifespan.
 - **Production guard**: `app/main.py` refuses a weak `JWT_SECRET` or `TEST_MODE` in production. Keep it.
 - **Tests**: no network calls. Integration tests use in-memory SQLite and the Telegram fakes in `app/tests/integration/conftest.py`. A UI change that moves what `frontend/e2e/smoke.spec.ts` drives updates the test in the same PR.
