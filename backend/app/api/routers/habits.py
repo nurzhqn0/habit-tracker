@@ -18,7 +18,7 @@ from app.api.schemas.habits import (
 )
 from app.application.use_cases import entries as entries_uc
 from app.application.use_cases import habits as habits_uc
-from app.infrastructure.db.tables import HabitLinkRow, HabitRow
+from app.infrastructure.db.tables import HabitLinkRow
 from app.infrastructure.repositories.habit_repo import HabitRepo
 from app.infrastructure.repositories.room_repo import RoomRepo
 

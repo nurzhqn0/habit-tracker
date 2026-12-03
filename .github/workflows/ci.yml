@@ -13,6 +13,10 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check_paths.sh scans every commit of the branch
+      - run: sh scripts/check_paths.sh
+        working-directory: .
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"

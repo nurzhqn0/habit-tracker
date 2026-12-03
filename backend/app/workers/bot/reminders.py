@@ -13,7 +13,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
-from app.domain.errors import NotFoundError
 from app.infrastructure.db.tables import (
     HabitRow,
     RoomHabitRow,
@@ -21,7 +20,7 @@ from app.infrastructure.db.tables import (
     UserPreferencesRow,
     UserRow,
 )
-from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
+from app.infrastructure.repositories.habit_repo import EntryRepo
 from app.infrastructure.repositories.room_repo import RoomRepo
 
 
@@ -101,7 +100,6 @@ async def find_due_reminders(session: AsyncSession, now_utc: datetime) -> list[D
     )
     room_rows = (await session.execute(room_query)).all()
     room_repo = RoomRepo(session)
-    habit_repo = HabitRepo(session)
 
     for room_habit_row, membership, user_row, prefs in room_rows:
         local = _local_now(now_utc, prefs.timezone)

@@ -31,9 +31,9 @@ const require = createRequire("<repo>/frontend/package.json");
 const { chromium } = require("@playwright/test");
 ```
 
-- Login: goto `/`, click button `/Dev login/`, wait `**/app`. Access token lands in `hf_access` cookie — reuse for direct API calls (`Authorization: Bearer`).
-- Fast rich seed: POST `/api/v1/import/csv` (multipart `file`) with a Loop CSV zip (one lives in `files/`), or create habits/entries via API.
-- Grid selectors: `[data-testid="habit-row"]`, `[data-testid="check-cell"]`. Heatmap day cells: `button[title="YYYY-MM-DD"]`.
+- Login: goto `/` (redirects to `/app`), click button `/Dev login/`. Access token lands in `hf_access` cookie — reuse for direct API calls (`Authorization: Bearer`).
+- Fast rich seed: create habits/entries via API, or POST `/api/v1/import/csv` (multipart `file`) with a Loop CSV zip.
+- Grid selectors: `[data-testid="habit-row"]` (name column) and `[data-testid="check-cell"]` (day cells, a sibling column, not inside the row). Heatmap day cells: `button[title="YYYY-MM-DD"]`.
 
 ## Gotchas
 

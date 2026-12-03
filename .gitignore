@@ -23,12 +23,16 @@ nginx.conf
 
 # Misc
 .DS_Store
-e2e/test-results/
-e2e/playwright-report/
+test-results/
+playwright-report/
 
 # TLS certificates (mounted into nginx)
 nginx/certs/*
 !nginx/certs/.gitkeep
-# DB backups
+# DB backups and server exports
 backups/
+server-backup/
+*.tar.gz
+*.pem
+*.key
 files/
