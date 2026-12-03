@@ -1,4 +1,4 @@
-.PHONY: dev api web bot migrate test lint up down backup dev-up dev-down dev-logs bot-restart tunnel tunnel-vps
+.PHONY: dev api web bot migrate test lint up down backup dev-up dev-down dev-logs bot-restart tunnel tunnel-vps audit
 
 backup:
 	sh scripts/backup.sh
@@ -20,6 +20,11 @@ test:
 
 lint:
 	cd backend && uv run ruff check app
+
+# The two dependency checks CI runs. Fix guide: docs/dependency-audits.md
+audit:
+	cd backend && uv export --no-dev --no-hashes --no-annotate --no-header --format requirements-txt | grep -v "^\." > /tmp/habitflow-reqs.txt && uvx pip-audit -r /tmp/habitflow-reqs.txt --disable-pip --no-deps
+	cd frontend && npm audit --omit=dev --audit-level=high
 
 up:
 	docker compose up --build -d
