@@ -20,4 +20,4 @@ Then: `bash scripts/check.sh`, `docker compose build`, and start the images once
 ## Log
 | Date | Before | After | Notes |
 | --- | --- | --- | --- |
-| 2026-12-03 | `pip-audit` 6 packages; `npm audit` 71 (6 critical, 51 high) | `pip-audit` 0; `npm audit` 9 moderate | `pyjwt` 2.13 to 2.15 and `cryptography` 49 to 51 (login path, tests pass), `aiohttp`, `anyio`, `certifi`, `multidict`; frontend lock regenerated, `nuxt` ^4.7.1 |
+| 2026-12-03 | `pip-audit` 6 packages; `npm audit` 71 (6 critical, 51 high) | `pip-audit` 0; `npm audit` 9 moderate | `pyjwt` 2.13 to 2.15 and `cryptography` 49 to 51 (login path, tests pass), `aiohttp`, `anyio`, `certifi`, `multidict`; frontend lock regenerated, `nuxt` ^4.7.1. Images built (Docker uv 0.7 reads the new lock) and booted |
