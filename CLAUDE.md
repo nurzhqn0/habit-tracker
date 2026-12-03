@@ -11,7 +11,7 @@ Web rebuild of Loop Habit Tracker (uHabits), shipped as a Telegram Mini App. Pub
 ## State
 Live at `habitflow.devhouse.kz`. Stage board, backlog and history: `docs/stages/README.md`. Keep that board true; it is the record of what is done and what is next.
 
-As of 2026-12-03 the CI dependency audit steps fail (stage 01).
+CI also runs dependency audits that the gate does not. They can turn red with no code change: fix guide and history in `docs/dependency-audits.md`.
 
 ## Commands
 ```
@@ -22,6 +22,7 @@ make bot                # bot worker. Ask first: BOT_TOKEN in .env may be the li
 make dev                # api + bot in Docker, Nuxt on the host. Ask first, same reason
 make dev-up             # api only in Docker, no bot
 bash scripts/check.sh   # the gate: path guard, ruff, pytest, nuxt build, Playwright
+make audit              # pip-audit and npm audit, as in CI
 cd backend && uv run pytest -q
 cd backend && uv run python scripts/seed.py   # demo data
 ```
@@ -62,7 +63,7 @@ Model roles come from `~/.claude/rules/pstack-models.md`. Where `AGENTS.md` or `
 6. **Commit.** `type(scope): message`, matching `git log`. Stage explicit paths, never `git add -A` or `-f`. Run `sh scripts/check_paths.sh` after staging and again after committing, before any push. Never add Claude as a co-author.
 7. **PR.** `git push -u origin <branch>`, then `gh pr create --base main`. The title is the squash commit subject. Body follows `.github/pull_request_template.md`. The PR updates the stage board row.
 8. **Review.** **interrogate** (read-only reviewers) on the PR diff. Contested design: **arena**. Judge each finding on its merits. At most 2 fix rounds, then stop and ask the user.
-9. **Merge.** Review has no open real findings, the gate is green on the final commit, and CI is green: `gh pr merge --squash --delete-branch`, then pull `main`. Until stage 01 is done, the two audit steps are red and CI skips `e2e`, so only stage 01 merges. One exception, approved by the user on 2026-12-03: the PR that introduced this file merges that way, on the local gate.
+9. **Merge.** Review has no open real findings, the gate is green on the final commit, and CI is green: `gh pr merge --squash --delete-branch`, then pull `main`. If an audit step is red on `main`, fix that first, in its own PR.
 10. **Report.** What merged, the gate output, assumptions, follow-ups, anything skipped, and the deploy commands if the change needs them.
 
 Never: push to `main` directly, force-push, skip hooks, merge on a failing check, weaken, skip or delete a check or test to make it pass, run `git clean -x` or anything else that deletes ignored files (`.env`, local databases).
