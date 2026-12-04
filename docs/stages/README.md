@@ -16,11 +16,25 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 06 | Logged-out `/app` still shows the toolbar and `New habit` button | idea | |
 | 07 | `routers/avatars.py` reads `app.state.bot` directly; use `getattr` as `rooms.py` does | idea | |
 | 08 | Prettier: about 40 frontend files are unformatted, no format check in the gate | idea | |
-| 09 | Security notes from 2026-07-06: CSV formula injection, per-process replay guard, CSP `unsafe-inline` | idea | |
+| 09 | Security notes from 2026-07-06: CSV formula injection, per-process replay guard, CSP `unsafe-inline`; access and refresh tokens in localStorage and JS-readable cookies | idea | |
 | 10 | `/broadcast` is gated on a hardcoded username, not `ADMIN_USERNAME` | idea | |
 | 11 | `routers/rooms.py` defaults `to_date` to the server date, not the user's today | idea | |
+| 12 | Room habit order: admins drag a shared order, members sort their view | ready | [12-room-habit-order.md](12-room-habit-order.md) |
+| 13 | Client cache: no spinner when returning to a page | ready | [13-client-cache.md](13-client-cache.md) |
+| 14 | Batch room queries (leaderboard, room and member overview N+1) | ready | [14-room-query-batching.md](14-room-query-batching.md) |
+| 15 | One stats request for a habit page | ready | [15-habit-stats-bundle.md](15-habit-stats-bundle.md) |
+| 16 | Profile tab and friends by invite link | ready | [16-friends-profile.md](16-friends-profile.md) |
+| 17 | Friend requests by @username | ready | [17-friend-requests.md](17-friend-requests.md) |
+| 18 | Share habits with friends | ready | [18-shared-habits.md](18-shared-habits.md) |
+| 19 | Invite a friend into a room from the friend list | idea | |
+| 20 | Full stats page for a friend's shared habit | idea | |
+| 21 | Friend block list | idea | |
+| 22 | `GET /avatars/{user_id}` needs no login: anyone can fetch any user's photo by id | idea | |
+| 23 | `room_notifications` preference is stored but nothing reads it | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
+
+Stages 12 to 18 were defined with the user on 2026-12-05, who asked for all of them to be built in that order.
 
 ## Shipped before stages existed
 
