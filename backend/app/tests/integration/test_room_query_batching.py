@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import event, update
 
-from app.infrastructure.db.tables import HabitLinkRow
+from app.infrastructure.db.tables import HabitLinkRow, RoomMemberRow
 from app.tests.integration.conftest import bearer, login
 
 TODAY = datetime.now(UTC).date()
@@ -103,6 +103,14 @@ async def test_leaderboard_uses_each_members_own_timezone(client):
         response = await client.post(f"/habits/{habit_id}/entries/{local_today}/toggle", headers=headers)
         assert response.status_code == 200, response.text
         ids[tokens["user"]["id"]] = zone
+
+    async with client.session_factory() as session:
+        await session.execute(
+            update(RoomMemberRow)
+            .where(RoomMemberRow.room_id == room["id"])
+            .values(joined_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2))
+        )
+        await session.commit()
 
     board = (await client.get(f"/rooms/{room['id']}/leaderboard", headers=owner)).json()
     for row in board:
