@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import type { Habit, HabitForm } from "~~/shared/types/habits";
+import type { Friend } from "~~/shared/types/friends";
+import type { Habit, HabitForm, HabitSharing } from "~~/shared/types/habits";
 import { PALETTE } from "~/composables/usePalette";
+import { apiFetch } from "~/services/api/client";
 
 const props = defineProps<{ habit?: Habit }>();
 const emit = defineEmits<{ saved: [habit?: Habit] }>();
@@ -8,6 +10,7 @@ const emit = defineEmits<{ saved: [habit?: Habit] }>();
 const open = defineModel<boolean>("open", { default: false });
 
 const store = useHabitsStore();
+const cache = useCacheStore();
 const toast = useToast();
 const saving = ref(false);
 
@@ -52,6 +55,34 @@ const customDen = ref(7);
 const reminderEnabled = ref(false);
 const reminderTime = ref("09:00");
 
+const friends = ref<Friend[]>([]);
+const shareAll = ref(false);
+const shareIds = ref<number[]>([]);
+const sharingLoaded = ref(false);
+
+async function loadSharing(habitId: number) {
+  sharingLoaded.value = false;
+  friends.value = cache.get<Friend[]>(FRIENDS_KEY) ?? [];
+  try {
+    const [list, sharing] = await Promise.all([
+      cache.revalidate(FRIENDS_KEY, () => apiFetch<Friend[]>("/friends")),
+      apiFetch<HabitSharing>(`/habits/${habitId}/sharing`),
+    ]);
+    friends.value = list;
+    shareAll.value = sharing.all_friends;
+    shareIds.value = sharing.friend_ids;
+    sharingLoaded.value = true;
+  } catch {
+    toast.add({ title: "Could not load sharing", color: "error" });
+  }
+}
+
+function toggleFriend(friendId: number, checked: boolean) {
+  shareIds.value = checked
+    ? [...shareIds.value, friendId]
+    : shareIds.value.filter((id) => id !== friendId);
+}
+
 watch(open, (isOpen) => {
   if (!isOpen) return;
   if (props.habit) {
@@ -80,6 +111,7 @@ watch(open, (isOpen) => {
         props.habit.reminder_min ?? 0,
       ).padStart(2, "0")}`;
     }
+    loadSharing(props.habit.id);
   } else {
     Object.assign(form, emptyForm());
     freqPreset.value = "Every day";
@@ -133,6 +165,12 @@ async function submit() {
         body.clear_reminder = true;
       }
       saved = await store.updateHabit(props.habit.id, body);
+      if (sharingLoaded.value) {
+        await apiFetch(`/habits/${props.habit.id}/sharing`, {
+          method: "PUT",
+          body: { all_friends: shareAll.value, friend_ids: shareIds.value },
+        });
+      }
     } else {
       await store.createHabit({ ...form });
     }
@@ -235,6 +273,26 @@ async function submit() {
                 @click="toggleReminderDay(index)"
               />
             </div>
+          </div>
+        </UFormField>
+
+        <UFormField v-if="isEdit && sharingLoaded" label="Share with" hint="friends see it read-only">
+          <div class="flex flex-col gap-3" data-testid="share-section">
+            <USwitch v-model="shareAll" label="All friends" />
+            <template v-if="!shareAll">
+              <p v-if="friends.length === 0" class="text-sm text-muted">
+                No friends yet. Add friends from your profile to share habits.
+              </p>
+              <ul v-else class="flex flex-col gap-2">
+                <li v-for="friend in friends" :key="friend.id">
+                  <UCheckbox
+                    :model-value="shareIds.includes(friend.id)"
+                    :label="friend.first_name"
+                    @update:model-value="toggleFriend(friend.id, $event === true)"
+                  />
+                </li>
+              </ul>
+            </template>
           </div>
         </UFormField>
 

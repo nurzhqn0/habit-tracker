@@ -55,3 +55,8 @@ export interface HabitForm {
   target_value: number;
   unit: string;
 }
+
+export interface HabitSharing {
+  all_friends: boolean;
+  friend_ids: number[];
+}

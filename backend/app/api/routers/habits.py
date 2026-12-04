@@ -14,9 +14,11 @@ from app.api.schemas.habits import (
     HabitOut,
     HabitOverviewOut,
     HabitPatch,
+    HabitSharing,
     ReorderRequest,
 )
 from app.application.use_cases import entries as entries_uc
+from app.application.use_cases import habit_sharing as sharing_uc
 from app.application.use_cases import habits as habits_uc
 from app.infrastructure.db.tables import HabitLinkRow
 from app.infrastructure.repositories.habit_repo import HabitRepo
@@ -107,6 +109,22 @@ async def delete_habit(habit_id: int, user: CurrentUserDep, session: SessionDep)
 @router.put("/positions", status_code=204)
 async def reorder(body: ReorderRequest, user: CurrentUserDep, session: SessionDep) -> None:
     await habits_uc.reorder_habits(session, user.id, body.ordered_ids)
+
+
+@router.get("/{habit_id}/sharing", response_model=HabitSharing)
+async def get_sharing(habit_id: int, user: CurrentUserDep, session: SessionDep) -> HabitSharing:
+    all_friends, friend_ids = await sharing_uc.get_sharing(session, user.id, habit_id)
+    return HabitSharing(all_friends=all_friends, friend_ids=friend_ids)
+
+
+@router.put("/{habit_id}/sharing", response_model=HabitSharing)
+async def set_sharing(
+    habit_id: int, body: HabitSharing, user: CurrentUserDep, session: SessionDep
+) -> HabitSharing:
+    all_friends, friend_ids = await sharing_uc.set_sharing(
+        session, user.id, habit_id, body.all_friends, body.friend_ids
+    )
+    return HabitSharing(all_friends=all_friends, friend_ids=friend_ids)
 
 
 @router.get("/{habit_id}/entries", response_model=list[EntryOut])
