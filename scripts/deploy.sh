@@ -27,6 +27,9 @@ case $sha in *[!0-9a-f]*) fail "$refused" ;; esac
 
 cd "$app" 2>/dev/null || fail "the app directory is not available"
 [ "$(git symbolic-ref -q --short HEAD 2>/dev/null)" = main ] || fail "the checkout is not on branch main"
+command -v flock >/dev/null || fail "flock is not installed, nothing was changed"
+exec 9>.git/habitflow-deploy.lock
+flock -n 9 2>/dev/null || fail "another deploy is running, nothing was changed"
 git fetch -q origin >/dev/null 2>&1 || fail "git fetch failed"
 git merge-base --is-ancestor "$sha" origin/main 2>/dev/null || fail "refused: $sha is not on origin/main"
 previous=$(git rev-parse HEAD)
@@ -76,7 +79,9 @@ build() {
 }
 
 start() {
-  docker compose up -d --wait >/dev/null 2>&1 &&
+  # api and frontend go first, without nginx: a full up stops nginx, which cannot restart while a crash-looping one does not resolve.
+  docker compose up -d --wait --no-deps api frontend >/dev/null 2>&1 &&
+    docker compose up -d --wait >/dev/null 2>&1 &&
     # nginx keeps the old containers' addresses until it reloads.
     docker compose exec -T nginx nginx -s reload >/dev/null 2>&1
 }

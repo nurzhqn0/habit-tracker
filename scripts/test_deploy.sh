@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 script="$(cd "$(dirname "$0")" && pwd)/deploy.sh"
+compose="$(cd "$(dirname "$0")/.." && pwd)/docker-compose.yml"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Run it alone, as installed on the server: it may not use other repo files.
@@ -22,9 +23,13 @@ case "$2" in
     [ -f "$state/empty-backup" ] || printf 'database bytes' ;;
   build) ! fails build ;;
   up)
-    case "$*" in *--no-deps*) exit 0 ;; esac
-    ! fails up || exit 1
-    echo "${GIT_SHA:-}" >"$state/running" ;;
+    case "$*" in
+      *"--no-deps nginx") ;;
+      *"--no-deps api frontend") ! fails api && ! fails frontend ;;
+      *)
+        ! fails up || exit 1
+        echo "${GIT_SHA:-}" >"$state/running" ;;
+    esac ;;
   exec) ! fails reload ;;
   ps)
     printf 'api\nfrontend\nnginx\n'
@@ -56,7 +61,19 @@ case "$url" in
 esac
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/sleep"
+# macOS has no flock.
+cat >"$tmp/bin/flock" <<'EOF'
+#!/bin/sh
+echo "noise from flock about $APP" >&2
+[ "$*" = "-n 9" ] && [ ! -f "$state/locked" ]
+EOF
 chmod +x "$tmp/bin/"*
+
+mkdir "$tmp/noflock"
+for tool in sh git date mkdir rm mv grep head sed cat; do
+  ln -s "$(command -v "$tool")" "$tmp/noflock/$tool"
+done
+cp "$tmp/bin/docker" "$tmp/bin/curl" "$tmp/bin/sleep" "$tmp/noflock/"
 
 git init -q "$tmp/origin"
 cd "$tmp/origin"
@@ -96,7 +113,7 @@ setup() {
 
 deploy() {
   status=0
-  out=$(cd "$tmp" && PATH="$tmp/bin:$PATH" SSH_ORIGINAL_COMMAND="$1" \
+  out=$(cd "$tmp" && PATH="${search_path:-$tmp/bin:$PATH}" SSH_ORIGINAL_COMMAND="$1" \
     sh "$script" "$APP" https://habit.example 2>&1) || status=$?
 }
 
@@ -166,6 +183,30 @@ check "exits zero" test "$status" = 0
 check "touches nothing" untouched
 finish
 
+setup "another deploy holds the lock"
+: >"$state/locked"
+deploy "deploy $next"
+check "exits non-zero" test "$status" != 0
+check "says so" sh -c 'printf "%s" "$1" | grep -qx "deploy: another deploy is running, nothing was changed"' - "$out"
+check "touches nothing" untouched
+check "does not even fetch" sh -c "! git -C '$APP' cat-file -e $next"
+finish
+
+setup "a server without flock"
+search_path="$tmp/noflock"
+deploy "deploy $next"
+search_path=
+check "exits non-zero" test "$status" != 0
+check "says so" sh -c 'printf "%s" "$1" | grep -qx "deploy: flock is not installed, nothing was changed"' - "$out"
+check "touches nothing" untouched
+check "does not even fetch" sh -c "! git -C '$APP' cat-file -e $next"
+finish
+
+case_name="compose file"
+check "gives frontend a healthcheck, without which --wait only sees it running" awk \
+  '/^[^ #]|^  [^ #]/ { service = $1 } service == "frontend:" && $1 == "healthcheck:" { found = 1 } END { exit !found }' \
+  "$compose"
+
 setup "happy path"
 deploy "deploy $next"
 check "exits zero" test "$status" = 0
@@ -177,7 +218,9 @@ check "backup is private" sh -c "ls -l '$APP'/backups/*.db | grep -q '^-rw------
 check "checked out files stay readable" sh -c "ls -l '$APP/docs/next.md' | grep -q '^-rw-r--r--'"
 check "backs up without needing a running api" called "compose run --rm --no-deps -T api python -c"
 check "builds with the commit" called "compose build [GIT_SHA=$next]"
-check "starts and waits" called "compose up -d --wait"
+check "locks a file under .git" test -f "$APP/.git/habitflow-deploy.lock"
+check "starts the api and frontend alone first" sh -c 'grep "^compose up " "$state/calls" | head -n 1 | grep -qF "compose up -d --wait --no-deps api frontend [GIT_SHA=$1]"' - "$next"
+check "then starts the rest and waits" called "compose up -d --wait [GIT_SHA=$next]"
 check "reloads nginx" called "compose exec -T nginx nginx -s reload"
 check "backs up before building" sh -c 'head -n 1 "$state/calls" | grep -q "^compose run "'
 check "probes the local server by its public name" grep -qF -- \
@@ -259,11 +302,30 @@ for failure in fail-up fail-reload fail-bot stale-health bad-root; do
   rolled_back
 done
 
+for service in api frontend; do
+  setup "$service that does not start leaves the other services alone"
+  echo "$next" >"$state/fail-$service"
+  deploy "deploy $next"
+  check "never runs the full up for it" not_called "compose up -d --wait [GIT_SHA=$next]"
+  rolled_back
+done
+
 setup "health that does not hold for five probes"
 echo 4 >"$state/healthy-for"
 deploy "deploy $next"
 check "gives up after a bounded number of probes" test "$(cat "$state/probes")" -le 100
 rolled_back
+
+for service in api frontend; do
+  setup "$service that does not start with a migration"
+  echo "$migration" >"$state/fail-$service"
+  deploy "deploy $migration"
+  check "exits non-zero" test "$status" != 0
+  check "never runs the full up" not_called "compose up -d --wait [GIT_SHA="
+  check "keeps the new commit" head_is "$migration"
+  check "says it did not roll back" sh -c 'printf "%s" "$1" | grep -q "NOT rolled back"' - "$out"
+  finish
+done
 
 for failure in fail-up stale-health; do
   setup "$failure with a migration"
@@ -277,6 +339,15 @@ for failure in fail-up stale-health; do
   check "keeps the backup" backup_count 1
   finish
 done
+
+setup "rollback whose api does not start"
+echo "$next" >"$state/fail-up"
+echo "$base" >"$state/fail-api"
+deploy "deploy $next"
+check "exits non-zero" test "$status" != 0
+check "says so" sh -c 'printf "%s" "$1" | grep -q "ROLLBACK FAILED"' - "$out"
+check "never runs the full up for the old commit" not_called "compose up -d --wait [GIT_SHA=$base]"
+finish
 
 setup "rollback that fails too"
 echo "$next" >"$state/fail-up"

@@ -263,13 +263,16 @@ auto-deploy refuses a detached checkout.
 
 When CI passes on `main`, `.github/workflows/deploy.yml` asks the server over SSH to
 run `deploy <sha>`. The server backs up the database into `backups/`, moves `main`,
-builds, starts, reloads nginx and checks health. nginx is stopped while the new api
-starts, so everything behind it is briefly unreachable, as with a manual update.
+builds, starts the api and then everything else, reloads nginx and checks health.
+nginx stays up while the new api starts, though the API itself does not answer. nginx
+is stopped while the other containers are replaced, so everything behind it is briefly
+unreachable then.
 
 | Result | What happens |
 |---|---|
 | Change is safe (`scripts/deploy_risk.sh`) | Deploys with no click (environment `production`) |
 | Change is risky, or the running commit is unknown | Waits for your approval (`production-approval`) |
+| Another deploy is still running on the server | Fails, nothing is changed. Rerun it later |
 | Build fails | `main` goes back, running containers are not touched |
 | Not healthy, no migration in the change | Previous commit is rebuilt and started |
 | Not healthy, change has a migration | **No rollback.** `main` stays, you decide |
@@ -291,6 +294,7 @@ cd <app-dir>
 git branch --show-current        # main
 git status --short               # no modified tracked files
 docker compose ps                # works without sudo
+command -v flock                 # prints a path; a deploy fails without it
 curl -sS --resolve habitflow.devhouse.kz:443:127.0.0.1 https://habitflow.devhouse.kz/health
 ```
 

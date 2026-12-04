@@ -14,6 +14,13 @@ commit() {
   git rev-parse HEAD
 }
 
+# Through the index alone: macOS folds Makefile and makefile into one file.
+commit_index() {
+  git update-index --add --cacheinfo "100644,$(echo x | git hash-object -w --stdin),$1"
+  git -c user.name=t -c user.email=t@t commit -qm index
+  git rev-parse HEAD
+}
+
 fails=0
 expect() {
   got=$(sh "$script" "$2" "$3" 2>/dev/null || true)
@@ -34,6 +41,14 @@ for path in backend/alembic/versions/9.py backend/app/domain/a.py backend/app/ma
   backend/app/infrastructure/db/a.py frontend/nuxt.config.ts; do
   before=$(git rev-parse HEAD)
   after=$(commit "$path")
+  expect risky "$before" "$after" "$path"
+done
+
+for path in compose.yaml compose.yml docker-compose.yaml docker-compose.override.yml \
+  compose.override.yaml GNUmakefile makefile "$(printf 'backend/alembic/versions/a\tb.py')" \
+  'backend/alembic/versions/a"b.py' 'backend/alembic/versions/a\b.py'; do
+  before=$(git rev-parse HEAD)
+  after=$(commit_index "$path")
   expect risky "$before" "$after" "$path"
 done
 
