@@ -15,7 +15,7 @@ const {
   data,
   loading,
   refresh,
-  refreshStats,
+  touch,
   habit,
   overview,
   heatmap,
@@ -64,11 +64,13 @@ onMounted(loadAll);
 
 function onSaved(saved?: Habit) {
   if (saved && data.value) Object.assign(data.value.habit, saved);
+  touch();
   loadAll();
 }
 
 function applyChange(change: EntryChange) {
-  if (data.value) Object.assign(data.value.heatmap.entries, change.entries);
+  if (data.value) data.value.heatmap.entries = change.entries;
+  touch();
   store._applyChange(habitId, change);
 }
 
@@ -90,7 +92,7 @@ async function onPickDay(date: string) {
         method: "POST",
       }),
     );
-    await refreshStats();
+    await refresh();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
@@ -108,7 +110,7 @@ async function saveValue() {
         body: { value: Math.round(parsed * 1000) },
       }),
     );
-    await refreshStats();
+    await refresh();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }

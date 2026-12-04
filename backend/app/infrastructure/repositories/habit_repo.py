@@ -26,6 +26,12 @@ class HabitRepo:
             raise NotFoundError("Habit not found")
         return habit
 
+    async def get_many(self, habit_ids: list[int]) -> dict[int, HabitRow]:
+        if not habit_ids:
+            return {}
+        query = select(HabitRow).where(HabitRow.id.in_(habit_ids))
+        return {habit.id: habit for habit in (await self.session.execute(query)).scalars()}
+
     async def create(self, user_id: int, **fields) -> HabitRow:
         max_position = await self.session.scalar(
             select(func.coalesce(func.max(HabitRow.position), -1)).where(HabitRow.user_id == user_id)

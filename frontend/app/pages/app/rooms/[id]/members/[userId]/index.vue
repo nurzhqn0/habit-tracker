@@ -20,9 +20,9 @@ const view = useRoomViewStore();
 const roomId = Number(route.params.id);
 const userId = Number(route.params.userId);
 
-const roomStore = useRoomStore();
+const cachedMembers = useCacheStore().get<RoomMember[]>(membersKey(roomId)) ?? [];
 const member = ref<RoomMember | null>(
-  [view.viewedMember, ...(roomStore.roomId === roomId ? roomStore.members : [])].find(
+  [view.viewedMember, ...cachedMembers].find(
     (m) => m?.user_id === userId,
   ) ?? null,
 );
@@ -57,7 +57,7 @@ const {
   data,
   loading,
   refresh: load,
-} = useCached(`room/${roomId}/member/${userId}`, () => {
+} = useCached(() => `room/${roomId}/member/${userId}/${period.value}`, () => {
   const range = days.value;
   return apiFetch<HabitOverviewItem[]>(`/rooms/${roomId}/members/${userId}/overview`, {
     query: { from: range[range.length - 1], to: range[0] },
