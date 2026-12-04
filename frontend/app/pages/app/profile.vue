@@ -6,6 +6,7 @@ definePageMeta({ layout: "dashboard" });
 useHead({ title: "Profile" });
 
 const auth = useAuthStore();
+const cache = useCacheStore();
 const toast = useToast();
 const { isMiniApp, webApp } = useTelegram();
 
@@ -48,10 +49,13 @@ const rotateBusy = ref(false);
 
 async function rotate() {
   rotateBusy.value = true;
+  const session = cache.session();
   try {
-    invite.value = await apiFetch<FriendInvite>("/friends/invite/rotate", {
+    const rotated = await apiFetch<FriendInvite>("/friends/invite/rotate", {
       method: "POST",
     });
+    if (cache.session() !== session) return;
+    invite.value = rotated;
     rotateOpen.value = false;
     toast.add({
       title: "New link ready. Older links no longer work",

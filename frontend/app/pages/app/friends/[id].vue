@@ -40,8 +40,12 @@ const menu = [
 
 async function remove() {
   busy.value = true;
+  const session = cache.session();
   try {
     await apiFetch(`/friends/${friendId}`, { method: "DELETE" });
+    if (cache.session() !== session) return;
+    cache.touch(FRIENDS_KEY);
+    cache.evict(friendKey(friendId));
     const list = cache.get<Friend[]>(FRIENDS_KEY);
     if (list) cache.set(FRIENDS_KEY, list.filter((f) => f.id !== friendId));
     removeOpen.value = false;

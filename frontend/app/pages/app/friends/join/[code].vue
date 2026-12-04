@@ -24,10 +24,14 @@ onMounted(async () => {
 
 async function accept() {
   busy.value = true;
+  const session = cache.session();
   try {
     const friend = await apiFetch<Friend>(`/friends/invite/${code}/accept`, {
       method: "POST",
     });
+    if (cache.session() !== session) return;
+    cache.touch(FRIENDS_KEY);
+    cache.evict(friendKey(friend.id));
     const list = cache.get<Friend[]>(FRIENDS_KEY);
     if (list) {
       cache.set(FRIENDS_KEY, [friend, ...list.filter((f) => f.id !== friend.id)]);
