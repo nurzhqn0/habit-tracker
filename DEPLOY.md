@@ -155,21 +155,42 @@ docker compose restart nginx
 
 Verify: `https://habitflow.example.com` loads, `http://` redirects to `https://`.
 
-**Auto-renewal** — certbot renews via systemd timer; add a deploy hook so nginx picks
-up new certs:
+**Auto-renewal.** `certbot.timer` renews each certificate about 30 days before it
+expires, but only if the saved authenticator can run while nginx holds port 80.
+`standalone` cannot, so switch to `webroot`. The TLS example already serves
+`/.well-known/acme-challenge/` from `nginx/certs/acme`, which the container mounts
+with `nginx/certs`:
 
 ```bash
-sudo tee /etc/letsencrypt/renewal-hooks/deploy/habitflow.sh > /dev/null <<'EOF'
-#!/bin/sh
-DOMAIN=habitflow.example.com
-APP=/home/deploy/habit-tracker
-cp /etc/letsencrypt/live/$DOMAIN/fullchain.pem $APP/nginx/certs/
-cp /etc/letsencrypt/live/$DOMAIN/privkey.pem  $APP/nginx/certs/
-chown deploy: $APP/nginx/certs/*.pem
-cd $APP && docker compose restart nginx
-EOF
-sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/habitflow.sh
+sudo mkdir -p nginx/certs/acme
+sudo certbot reconfigure --cert-name habitflow.example.com \
+  --authenticator webroot --webroot-path "$PWD/nginx/certs/acme"
 ```
+
+Then add a deploy hook so nginx picks up each renewed certificate. One hook can serve
+several projects: add a `case` line per certificate, with the file-name prefix its
+`ssl_certificate` lines use.
+
+```bash
+sudo tee /etc/letsencrypt/renewal-hooks/deploy/nginx-certs.sh > /dev/null <<'EOF'
+#!/bin/sh
+set -eu
+APP=/home/deploy/habit-tracker
+case $(basename "$RENEWED_LINEAGE") in
+  habitflow.example.com) prefix= ;;
+  *) exit 0 ;;
+esac
+install -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$APP/nginx/certs/${prefix}fullchain.pem"
+install -m 0600 "$RENEWED_LINEAGE/privkey.pem" "$APP/nginx/certs/${prefix}privkey.pem"
+cd "$APP"
+docker compose exec -T nginx nginx -t
+docker compose exec -T nginx nginx -s reload
+EOF
+sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/nginx-certs.sh
+```
+
+Prove it: `sudo certbot renew --dry-run` must end with `all simulated renewals
+succeeded`. Run it alone: a certificate still set to `manual` waits forever for input.
 
 ## 7. Register the site with the bot
 

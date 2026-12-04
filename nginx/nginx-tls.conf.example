@@ -38,7 +38,8 @@ http {
     server {
         listen 80;
         server_name habitflow.example.com;
-        return 301 https://$host$request_uri;
+        location /.well-known/acme-challenge/ { root /etc/nginx/certs/acme; }
+        location / { return 301 https://$host$request_uri; }
     }
 
     server {

@@ -11,7 +11,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 01 | Green CI: clear `pip-audit` and `npm audit` findings | done | [01-green-ci-audit.md](01-green-ci-audit.md) |
 | 02 | Auto-deploy on merge, with approval for risky changes | done | [02-auto-deploy.md](02-auto-deploy.md) |
 | 03 | Off-server database backups (today only on-server snapshots) | idea | |
-| 04 | TLS certificate renewal before 2027-01-06 (user runs the VPS steps) | idea | |
+| 04 | TLS certificate auto-renewal for every project on the shared nginx | done | [04-cert-renewal.md](04-cert-renewal.md) |
 | 05 | Reconcile `DEPLOY.md` with the real server layout and domain | idea | |
 | 06 | Logged-out `/app` still shows the toolbar and `New habit` button | idea | |
 | 07 | `routers/avatars.py` reads `app.state.bot` directly; use `getattr` as `rooms.py` does | idea | |
