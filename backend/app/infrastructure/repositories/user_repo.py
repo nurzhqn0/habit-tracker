@@ -37,6 +37,12 @@ class UserRepo:
         await self.session.flush()
         return user
 
+    async def preferences_for_users(self, user_ids: list[int]) -> dict[int, UserPreferencesRow]:
+        if not user_ids:
+            return {}
+        query = select(UserPreferencesRow).where(UserPreferencesRow.user_id.in_(user_ids))
+        return {prefs.user_id: prefs for prefs in (await self.session.execute(query)).scalars()}
+
     async def get_or_create_preferences(self, user_id: int) -> UserPreferencesRow:
         prefs = await self.session.get(UserPreferencesRow, user_id)
         if prefs is None:
