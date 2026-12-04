@@ -18,17 +18,37 @@ onMounted(async () => {
 
 const isAdmin = useIsAdmin();
 
-const items = computed<NavigationMenuItem[]>(() => [
+const { incoming: incomingRequests, refresh: loadRequests } = useFriendRequests();
+onMounted(() => {
+  if (auth.isLoggedIn) loadRequests().catch(() => {});
+});
+
+const tabs = computed<NavigationMenuItem[]>(() => [
   { label: "Habits", icon: "i-lucide-list-checks", to: "/app" },
   { label: "Rooms", icon: "i-lucide-users", to: "/app/rooms" },
+  {
+    label: "Profile",
+    icon: "i-lucide-circle-user-round",
+    to: "/app/profile",
+    badge: incomingRequests.value.length || undefined,
+  },
   { label: "Settings", icon: "i-lucide-settings", to: "/app/settings" },
+]);
+
+// Admin lives in the desktop sidebar only; on mobile it is a row in Settings.
+const sidebarItems = computed<NavigationMenuItem[]>(() => [
+  ...tabs.value,
   ...(isAdmin.value
     ? [{ label: "Admin", icon: "i-lucide-shield", to: "/app/admin" }]
     : []),
 ]);
 
 function isActive(to: string): boolean {
-  return to === "/app" ? route.path === "/app" : route.path.startsWith(to);
+  if (to === "/app") return route.path === "/app";
+  if (to === "/app/profile") {
+    return route.path.startsWith(to) || route.path.startsWith("/app/friends");
+  }
+  return route.path.startsWith(to);
 }
 </script>
 
@@ -43,7 +63,7 @@ function isActive(to: string): boolean {
       </template>
 
       <template #default="{ collapsed }">
-        <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" />
+        <UNavigationMenu :collapsed="collapsed" :items="sidebarItems" orientation="vertical" />
       </template>
 
       <template #footer="{ collapsed }">
@@ -70,13 +90,23 @@ function isActive(to: string): boolean {
       aria-label="Primary"
     >
       <NuxtLink
-        v-for="item in items"
+        v-for="item in tabs"
         :key="item.to as string"
         :to="item.to"
         class="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium"
         :class="isActive(item.to as string) ? 'text-primary' : 'text-muted'"
       >
-        <UIcon :name="item.icon!" class="size-5" />
+        <span class="relative">
+          <UIcon :name="item.icon!" class="size-5" />
+          <UBadge
+            v-if="item.badge"
+            :label="String(item.badge)"
+            color="error"
+            size="sm"
+            class="absolute -right-3 -top-1.5 min-w-4 justify-center px-1"
+            data-testid="requests-badge"
+          />
+        </span>
         {{ item.label }}
       </NuxtLink>
     </nav>

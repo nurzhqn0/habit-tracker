@@ -1,13 +1,21 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.domain.errors import ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError
+from app.domain.errors import (
+    ConflictError,
+    DomainError,
+    ForbiddenError,
+    NotFoundError,
+    TooManyRequestsError,
+    ValidationError,
+)
 
 _STATUS_BY_ERROR = [
     (NotFoundError, 404),
     (ForbiddenError, 403),
     (ConflictError, 409),
     (ValidationError, 422),
+    (TooManyRequestsError, 429),
 ]
 
 
