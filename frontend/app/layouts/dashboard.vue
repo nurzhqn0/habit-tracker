@@ -18,16 +18,26 @@ onMounted(async () => {
 
 const isAdmin = useIsAdmin();
 
-const tabs: NavigationMenuItem[] = [
+const { incoming: incomingRequests, refresh: loadRequests } = useFriendRequests();
+onMounted(() => {
+  if (auth.isLoggedIn) loadRequests().catch(() => {});
+});
+
+const tabs = computed<NavigationMenuItem[]>(() => [
   { label: "Habits", icon: "i-lucide-list-checks", to: "/app" },
   { label: "Rooms", icon: "i-lucide-users", to: "/app/rooms" },
-  { label: "Profile", icon: "i-lucide-circle-user-round", to: "/app/profile" },
+  {
+    label: "Profile",
+    icon: "i-lucide-circle-user-round",
+    to: "/app/profile",
+    badge: incomingRequests.value.length || undefined,
+  },
   { label: "Settings", icon: "i-lucide-settings", to: "/app/settings" },
-];
+]);
 
 // Admin lives in the desktop sidebar only; on mobile it is a row in Settings.
 const sidebarItems = computed<NavigationMenuItem[]>(() => [
-  ...tabs,
+  ...tabs.value,
   ...(isAdmin.value
     ? [{ label: "Admin", icon: "i-lucide-shield", to: "/app/admin" }]
     : []),
@@ -86,7 +96,17 @@ function isActive(to: string): boolean {
         class="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium"
         :class="isActive(item.to as string) ? 'text-primary' : 'text-muted'"
       >
-        <UIcon :name="item.icon!" class="size-5" />
+        <span class="relative">
+          <UIcon :name="item.icon!" class="size-5" />
+          <UBadge
+            v-if="item.badge"
+            :label="String(item.badge)"
+            color="error"
+            size="sm"
+            class="absolute -right-3 -top-1.5 min-w-4 justify-center px-1"
+            data-testid="requests-badge"
+          />
+        </span>
         {{ item.label }}
       </NuxtLink>
     </nav>

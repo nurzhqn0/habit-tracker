@@ -97,6 +97,7 @@ async def client(monkeypatch) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test/api/v1") as c:
         c.session_factory = app.state.session_factory  # direct DB access for test seeding
+        c.app = app
         yield c
     await engine.dispose()
     get_settings.cache_clear()
@@ -111,3 +112,23 @@ async def login(client: AsyncClient, telegram_id: int = 1000) -> dict:
 
 def bearer(tokens: dict) -> dict:
     return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+class FakeBot:
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+        self.fail = False
+
+    async def send_message(self, chat_id, text, **kwargs):
+        if self.fail:
+            from aiogram.exceptions import TelegramAPIError
+
+            raise TelegramAPIError(method=None, message="blocked")
+        self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
+
+
+@pytest.fixture
+def fake_bot(client) -> FakeBot:
+    bot = FakeBot()
+    client.app.state.bot = bot
+    return bot
