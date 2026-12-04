@@ -1,9 +1,10 @@
+from dataclasses import asdict
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import SessionDep, get_admin_user
+from app.api.routers.stats import StatsQueryDep
 from app.api.schemas.admin import (
     AdminRoomDetailOut,
     AdminRoomListItemOut,
@@ -22,8 +23,6 @@ from app.infrastructure.repositories.room_repo import RoomRepo
 from app.infrastructure.repositories.user_repo import UserRepo
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
-
-Bucket = Literal["day", "week", "month", "quarter", "year"]
 
 
 @router.get("/stats", response_model=AdminStatsOut)
@@ -75,61 +74,11 @@ async def user_habit(user_id: int, habit_id: int, session: SessionDep) -> HabitO
     return await HabitRepo(session).get_owned(habit_id, user_id)
 
 
-@habit_router.get("/stats/overview")
-async def habit_overview(user_id: int, habit_id: int, session: SessionDep) -> dict:
-    return await stats_uc.overview(session, user_id, habit_id)
-
-
-@habit_router.get("/stats/scores")
-async def habit_scores(
-    user_id: int,
-    habit_id: int,
-    session: SessionDep,
-    bucket: Bucket = "day",
-    from_date: date | None = Query(default=None, alias="from"),
-) -> list[dict]:
-    return await stats_uc.scores_series(session, user_id, habit_id, bucket, from_date)
-
-
-@habit_router.get("/stats/history")
-async def habit_history(
-    user_id: int, habit_id: int, session: SessionDep, year: int | None = None
+@habit_router.get("/stats/all")
+async def habit_stats(
+    user_id: int, habit_id: int, session: SessionDep, query: StatsQueryDep
 ) -> dict:
-    return await stats_uc.history(session, user_id, habit_id, year)
-
-
-@habit_router.get("/stats/bar")
-async def habit_bar(
-    user_id: int, habit_id: int, session: SessionDep, bucket: Bucket = "week"
-) -> list[dict]:
-    return await stats_uc.bar(session, user_id, habit_id, bucket)
-
-
-@habit_router.get("/stats/weekdays")
-async def habit_weekdays(user_id: int, habit_id: int, session: SessionDep) -> list[dict]:
-    return await stats_uc.weekdays(session, user_id, habit_id)
-
-
-@habit_router.get("/stats/frequency")
-async def habit_frequency(user_id: int, habit_id: int, session: SessionDep) -> list[dict]:
-    return await stats_uc.frequency(session, user_id, habit_id)
-
-
-@habit_router.get("/stats/streaks")
-async def habit_streaks(
-    user_id: int, habit_id: int, session: SessionDep, limit: int = Query(default=10, le=50)
-) -> list[dict]:
-    return await stats_uc.streaks(session, user_id, habit_id, limit)
-
-
-@habit_router.get("/stats/target")
-async def habit_target(user_id: int, habit_id: int, session: SessionDep) -> list[dict]:
-    return await stats_uc.target(session, user_id, habit_id)
-
-
-@habit_router.get("/stats/notes")
-async def habit_notes(user_id: int, habit_id: int, session: SessionDep) -> list[dict]:
-    return await stats_uc.notes(session, user_id, habit_id)
+    return await stats_uc.bundle(session, user_id, habit_id, **asdict(query))
 
 
 router.include_router(habit_router)

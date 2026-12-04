@@ -73,7 +73,7 @@ test("habit detail: an older refresh landing last does not undo a toggle", async
     await page.waitForLoadState("networkidle");
 
     let first = true;
-    await page.route(/\/stats\/history$/, async (route) => {
+    await page.route(/\/stats\/all/, async (route) => {
       if (!first) return route.continue();
       first = false;
       const res = await route.fetch();
@@ -171,10 +171,10 @@ test("habit detail: a slow score-bucket fetch landing after a toggle's refresh d
     await expect(page.getByText("Best streaks")).toBeVisible();
     await page.waitForLoadState("networkidle");
     habitId = Number(page.url().split("/").pop());
-    const scores = `stats:/habits/${habitId}/scores`;
+    const stats = `stats:/habits/${habitId}`;
 
     let first = true;
-    await page.route(/\/stats\/scores\?bucket=week/, async (route) => {
+    await page.route(/\/stats\/all\?.*score_bucket=week/, async (route) => {
       if (!first) return route.continue();
       first = false;
       const res = await route.fetch(); // answered before the toggle
@@ -183,12 +183,12 @@ test("habit detail: a slow score-bucket fetch landing after a toggle's refresh d
     });
     await page.getByRole("combobox").first().click();
     await page.getByRole("option", { name: "week" }).click();
-    const refreshed = page.waitForResponse((r) => /\/stats\/scores\?bucket=week/.test(r.url()));
+    const refreshed = page.waitForResponse((r) => /\/stats\/all\?.*score_bucket=week/.test(r.url()));
     await page.locator("button[title^='20']:not([disabled])").last().click();
     await refreshed;
     await page.waitForTimeout(3500); // let the slow, older response land
-    const settled = await pinia(page, `JSON.stringify(s.get("cache").entries["${scores}"].points.slice(-1))`);
-    const server = JSON.stringify((await api(page, `/habits/${habitId}/stats/scores?bucket=week`)).slice(-1));
+    const settled = await pinia(page, `JSON.stringify(s.get("cache").entries["${stats}"].scorePoints.slice(-1))`);
+    const server = JSON.stringify((await api(page, `/habits/${habitId}/stats/all?score_bucket=week&bar_bucket=week`)).scores.slice(-1));
     expect(settled).toBe(server);
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });

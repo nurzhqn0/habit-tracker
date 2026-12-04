@@ -12,75 +12,87 @@ interface HabitStats {
   frequencyMonths: { month: string; weekdays: number[] }[];
   streaks: { start: string; end: string; length: number }[];
   notes: { date: string; value: number; notes: string }[];
+  scorePoints: { date: string; value: number }[];
+  bars: { date: string; value: number }[];
   targetRows: { period: string; actual: number; target: number }[];
+  scoreBucket: ScoreBucket;
+  barBucket: BarBucket;
 }
 
-interface Series<B> {
-  bucket: B;
-  points: { date: string; value: number }[];
+interface StatsBundle {
+  overview: HabitStats["overview"];
+  scores: HabitStats["scorePoints"];
+  history: HabitStats["heatmap"];
+  bar: HabitStats["bars"];
+  weekdays: HabitStats["weekdays"];
+  frequency: HabitStats["frequencyMonths"];
+  streaks: HabitStats["streaks"];
+  target: HabitStats["targetRows"];
+  notes: HabitStats["notes"];
 }
 
-async function fetchStats(base: string): Promise<HabitStats> {
-  const [habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes] = await Promise.all([
-    apiFetch<Habit>(base),
-    apiFetch<HabitStats["overview"]>(`${base}/stats/overview`),
-    apiFetch<HabitStats["heatmap"]>(`${base}/stats/history`),
-    apiFetch<HabitStats["weekdays"]>(`${base}/stats/weekdays`),
-    apiFetch<HabitStats["frequencyMonths"]>(`${base}/stats/frequency`),
-    apiFetch<HabitStats["streaks"]>(`${base}/stats/streaks`),
-    apiFetch<HabitStats["notes"]>(`${base}/stats/notes`),
-  ]);
-  const targetRows =
-    habit.type === 1 ? await apiFetch<HabitStats["targetRows"]>(`${base}/stats/target`) : [];
-  return { habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes, targetRows };
-}
-
-async function fetchSeries<B extends string>(
-  base: string,
-  path: "scores" | "bar",
-  bucket: B,
-): Promise<Series<B>> {
-  return { bucket, points: await apiFetch(`${base}/stats/${path}`, { query: { bucket } }) };
-}
-
-/** Everything a habit detail page shows. The score and bar charts are cached
- *  under their own keys, so changing a bucket never replaces the rest. */
-export function useHabitStats(base: string) {
-  const key = `stats:${base}`;
-  const cache = useCacheStore();
-  const scoreBucket = ref<ScoreBucket>(
-    cache.get<Series<ScoreBucket>>(`${key}/scores`)?.bucket ?? "day",
-  );
-  const barBucket = ref<BarBucket>(cache.get<Series<BarBucket>>(`${key}/bars`)?.bucket ?? "week");
-
-  const stats = useCached(key, () => fetchStats(base));
-  const scores = useCached(`${key}/scores`, () => fetchSeries(base, "scores", scoreBucket.value));
-  const bars = useCached(`${key}/bars`, () => fetchSeries(base, "bar", barBucket.value));
-
-  watch(scoreBucket, () => scores.refresh());
-  watch(barBucket, () => bars.refresh());
-
-  async function refresh() {
-    const [result] = await Promise.all([stats.refresh(), scores.refresh(), bars.refresh()]);
-    return result;
-  }
-
+async function fetchBundle(base: string, scoreBucket: ScoreBucket, barBucket: BarBucket) {
+  const bundle = await apiFetch<StatsBundle>(`${base}/stats/all`, {
+    query: { score_bucket: scoreBucket, bar_bucket: barBucket },
+  });
   return {
-    data: stats.data,
-    loading: computed(() => stats.loading.value || scores.loading.value || bars.loading.value),
-    refresh,
-    touch: stats.touch,
+    overview: bundle.overview,
+    heatmap: bundle.history,
+    weekdays: bundle.weekdays,
+    frequencyMonths: bundle.frequency,
+    streaks: bundle.streaks,
+    notes: bundle.notes,
+    scorePoints: bundle.scores,
+    bars: bundle.bar,
+    targetRows: bundle.target,
     scoreBucket,
     barBucket,
-    habit: computed(() => stats.data.value?.habit ?? null),
-    overview: computed(() => stats.data.value?.overview ?? null),
-    heatmap: computed(() => stats.data.value?.heatmap ?? null),
-    weekdays: computed(() => stats.data.value?.weekdays ?? []),
-    frequencyMonths: computed(() => stats.data.value?.frequencyMonths ?? []),
-    streaks: computed(() => stats.data.value?.streaks ?? []),
-    notes: computed(() => stats.data.value?.notes ?? []),
-    scorePoints: computed(() => scores.data.value?.points ?? []),
-    bars: computed(() => bars.data.value?.points ?? []),
-    targetRows: computed(() => stats.data.value?.targetRows ?? []),
+  };
+}
+
+async function fetchStats(
+  base: string,
+  scoreBucket: ScoreBucket,
+  barBucket: BarBucket,
+): Promise<HabitStats> {
+  const [habit, bundle] = await Promise.all([
+    apiFetch<Habit>(base),
+    fetchBundle(base, scoreBucket, barBucket),
+  ]);
+  return { habit, ...bundle };
+}
+
+/** Everything a habit detail page shows, cached by the habit's API path. One
+ *  stats request fills it. A bucket change refetches it through the cache's
+ *  write rule, so a slower, older response never replaces a newer one. */
+export function useHabitStats(base: string) {
+  const key = `stats:${base}`;
+  const cached = useCacheStore().get<HabitStats>(key);
+  const scoreBucket = ref<ScoreBucket>(cached?.scoreBucket ?? "day");
+  const barBucket = ref<BarBucket>(cached?.barBucket ?? "week");
+
+  const { data, loading, refresh, touch } = useCached(key, () =>
+    fetchStats(base, scoreBucket.value, barBucket.value),
+  );
+
+  watch([scoreBucket, barBucket], () => refresh());
+
+  return {
+    data,
+    loading,
+    refresh,
+    touch,
+    scoreBucket,
+    barBucket,
+    habit: computed(() => data.value?.habit ?? null),
+    overview: computed(() => data.value?.overview ?? null),
+    heatmap: computed(() => data.value?.heatmap ?? null),
+    weekdays: computed(() => data.value?.weekdays ?? []),
+    frequencyMonths: computed(() => data.value?.frequencyMonths ?? []),
+    streaks: computed(() => data.value?.streaks ?? []),
+    notes: computed(() => data.value?.notes ?? []),
+    scorePoints: computed(() => data.value?.scorePoints ?? []),
+    bars: computed(() => data.value?.bars ?? []),
+    targetRows: computed(() => data.value?.targetRows ?? []),
   };
 }

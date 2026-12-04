@@ -22,7 +22,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 12 | Room habit order: admins drag a shared order, members sort their view | done | [12-room-habit-order.md](12-room-habit-order.md) |
 | 13 | Client cache: no spinner when returning to a page | done | [13-client-cache.md](13-client-cache.md) |
 | 14 | Batch room queries (leaderboard, room and member overview N+1) | done | [14-room-query-batching.md](14-room-query-batching.md) |
-| 15 | One stats request for a habit page | ready | [15-habit-stats-bundle.md](15-habit-stats-bundle.md) |
+| 15 | One stats request for a habit page | done | [15-habit-stats-bundle.md](15-habit-stats-bundle.md) |
 | 16 | Profile tab and friends by invite link | done | [16-friends-profile.md](16-friends-profile.md) |
 | 17 | Friend requests by @username | done | [17-friend-requests.md](17-friend-requests.md) |
 | 18 | Share habits with friends | ready | [18-shared-habits.md](18-shared-habits.md) |
