@@ -54,4 +54,10 @@ test("login → create habit → toggle days → charts → room → leaderboard
   await page.getByRole("tab", { name: "Leaderboard" }).click();
   await expect(page.getByText("(you)")).toBeVisible();
   await expect(page.getByText("1 linked habits")).toBeVisible();
+
+  // Profile tab: own card, invite button, empty friend list.
+  await page.locator("a:visible", { hasText: /^Profile$/ }).first().click();
+  await page.waitForURL("**/app/profile");
+  await expect(page.getByRole("button", { name: "Invite friend" })).toBeEnabled();
+  await expect(page.getByText("No friends yet")).toBeVisible();
 });

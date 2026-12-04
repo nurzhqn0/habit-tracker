@@ -91,9 +91,7 @@ export default defineNuxtPlugin(async () => {
     const startParam = wa.initDataUnsafe?.start_param;
     const target = startParam?.startsWith("join_")
       ? `/app/rooms/join/${startParam.slice(5)}`
-      : useRoute().path === "/"
-        ? "/app"
-        : null;
+      : (friendInviteTarget(startParam) ?? (useRoute().path === "/" ? "/app" : null));
     if (target) {
       useNuxtApp().hooks.hookOnce("app:mounted", () => {
         navigateTo(target);
@@ -103,7 +101,7 @@ export default defineNuxtPlugin(async () => {
   // Native back button: shown on any nested /app page, hidden on the roots.
   const back = () => router.back();
   wa.BackButton.onClick(back);
-  const ROOTS = new Set(["/app", "/app/rooms", "/app/settings", "/"]);
+  const ROOTS = new Set(["/app", "/app/rooms", "/app/profile", "/app/settings", "/"]);
   const syncBackButton = (path: string) => {
     if (path.startsWith("/app") && !ROOTS.has(path)) wa.BackButton.show();
     else wa.BackButton.hide();
