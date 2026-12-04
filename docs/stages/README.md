@@ -9,7 +9,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | Stage | Title | Status | Spec |
 | --- | --- | --- | --- |
 | 01 | Green CI: clear `pip-audit` and `npm audit` findings | done | [01-green-ci-audit.md](01-green-ci-audit.md) |
-| 02 | Auto-deploy on merge, with approval for risky changes | building | [02-auto-deploy.md](02-auto-deploy.md) |
+| 02 | Auto-deploy on merge, with approval for risky changes | done | [02-auto-deploy.md](02-auto-deploy.md) |
 | 03 | Off-server database backups (today only on-server snapshots) | idea | |
 | 04 | TLS certificate renewal before 2027-01-06 (user runs the VPS steps) | idea | |
 | 05 | Reconcile `DEPLOY.md` with the real server layout and domain | idea | |
