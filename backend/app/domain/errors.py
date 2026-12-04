@@ -16,3 +16,7 @@ class ValidationError(DomainError):
 
 class ConflictError(DomainError):
     pass
+
+
+class TooManyRequestsError(DomainError):
+    pass

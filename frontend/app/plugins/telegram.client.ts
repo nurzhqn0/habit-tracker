@@ -93,9 +93,11 @@ export default defineNuxtPlugin(async () => {
       ? `/app/rooms/join/${startParam.slice(5)}`
       : startParam?.startsWith("friend_")
         ? `/app/friends/join/${startParam.slice(7)}`
-        : useRoute().path === "/"
-          ? "/app"
-          : null;
+        : startParam === "friends"
+          ? "/app/profile"
+          : useRoute().path === "/"
+            ? "/app"
+            : null;
     if (target) {
       useNuxtApp().hooks.hookOnce("app:mounted", () => {
         navigateTo(target);

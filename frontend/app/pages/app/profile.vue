@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import type { Friend, FriendInvite } from "~~/shared/types/friends";
-import { apiFetch } from "~/services/api/client";
+import type {
+  Friend,
+  FriendInvite,
+  FriendRequest,
+  FriendRequestResult,
+  FriendRequestStatus,
+} from "~~/shared/types/friends";
+import { apiFetch, statusOf } from "~/services/api/client";
 
 definePageMeta({ layout: "dashboard" });
 useHead({ title: "Profile" });
@@ -20,10 +26,95 @@ const { data: invite, refresh: loadInvite } = useCached(FRIEND_INVITE_KEY, () =>
   apiFetch<FriendInvite>("/friends/invite"),
 );
 
+const {
+  data: requestsData,
+  incoming,
+  outgoing,
+  refresh: loadRequests,
+} = useFriendRequests();
+
 onMounted(() => {
   loadFriends().catch(() => {});
   loadInvite().catch(() => {});
+  loadRequests().catch(() => {});
 });
+
+const searchName = ref("");
+const searching = ref(false);
+
+function statusToast(status: FriendRequestStatus, username: string) {
+  const handle = `@${username}`;
+  switch (status) {
+    case "sent":
+      return { title: `Request sent to ${handle}`, color: "success" as const };
+    case "accepted":
+      return { title: `You and ${handle} are now friends`, color: "success" as const };
+    case "not_registered":
+      return { title: `${handle} is not on HabitFlow yet`, color: "warning" as const };
+    case "self":
+      return { title: "That is your own username", color: "warning" as const };
+    case "already_friends":
+      return { title: `You are already friends with ${handle}`, color: "neutral" as const };
+    case "already_sent":
+      return { title: `You already sent ${handle} a request`, color: "neutral" as const };
+  }
+}
+
+async function sendRequest() {
+  if (!searchName.value.trim() || searching.value) return;
+  searching.value = true;
+  try {
+    const result = await apiFetch<FriendRequestResult>("/friends/requests", {
+      method: "POST",
+      body: { username: searchName.value },
+    });
+    toast.add(statusToast(result.status, result.username));
+    if (result.status === "sent" || result.status === "accepted") {
+      searchName.value = "";
+      await Promise.allSettled([loadRequests(), loadFriends()]);
+    }
+  } catch (e) {
+    toast.add({
+      title:
+        statusOf(e) === 429
+          ? "Too many pending requests. Cancel some first"
+          : "Could not send the request",
+      color: "error",
+    });
+  } finally {
+    searching.value = false;
+  }
+}
+
+const busyRequest = ref<number | null>(null);
+
+async function actOnRequest(
+  request: FriendRequest,
+  action: "accept" | "decline" | "cancel",
+) {
+  busyRequest.value = request.request_id;
+  const path = `/friends/requests/${request.request_id}`;
+  try {
+    if (action === "cancel") await apiFetch(path, { method: "DELETE" });
+    else await apiFetch(`${path}/${action}`, { method: "POST" });
+    if (requestsData.value) {
+      const key = action === "cancel" ? "outgoing" : "incoming";
+      requestsData.value = {
+        ...requestsData.value,
+        [key]: requestsData.value[key].filter((r) => r.request_id !== request.request_id),
+      };
+    }
+    if (action === "accept") {
+      toast.add({ title: `You and ${request.first_name} are now friends`, color: "success" });
+      loadFriends().catch(() => {});
+    }
+  } catch {
+    toast.add({ title: "Could not update the request", color: "error" });
+    loadRequests().catch(() => {});
+  } finally {
+    busyRequest.value = null;
+  }
+}
 
 async function shareInvite() {
   if (!invite.value) return;
@@ -116,6 +207,97 @@ async function rotate() {
               />
             </UTooltip>
           </div>
+        </UCard>
+
+        <UCard>
+          <form class="flex gap-2" @submit.prevent="sendRequest">
+            <UInput
+              v-model="searchName"
+              class="flex-1"
+              icon="i-lucide-at-sign"
+              placeholder="Find a friend by @username"
+              autocapitalize="none"
+              autocomplete="off"
+              :maxlength="64"
+              aria-label="Friend username"
+            />
+            <UButton
+              type="submit"
+              label="Send request"
+              :loading="searching"
+              :disabled="!searchName.trim()"
+            />
+          </form>
+        </UCard>
+
+        <UCard v-if="incoming.length" data-testid="incoming-requests">
+          <template #header>
+            <p class="font-semibold text-highlighted">Incoming requests</p>
+          </template>
+          <ul class="-my-2 divide-y divide-default">
+            <li
+              v-for="request in incoming"
+              :key="request.request_id"
+              class="flex items-center gap-3 py-3"
+              data-testid="incoming-request"
+            >
+              <UAvatar :src="request.photo_url" :alt="request.first_name" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-highlighted">
+                  {{ request.first_name }}
+                </p>
+                <p v-if="request.username" class="truncate text-sm text-muted">
+                  @{{ request.username }}
+                </p>
+              </div>
+              <UButton
+                label="Accept"
+                size="sm"
+                :disabled="busyRequest === request.request_id"
+                @click="actOnRequest(request, 'accept')"
+              />
+              <UButton
+                label="Decline"
+                size="sm"
+                color="neutral"
+                variant="subtle"
+                :disabled="busyRequest === request.request_id"
+                @click="actOnRequest(request, 'decline')"
+              />
+            </li>
+          </ul>
+        </UCard>
+
+        <UCard v-if="outgoing.length" data-testid="outgoing-requests">
+          <template #header>
+            <p class="font-semibold text-highlighted">Sent requests</p>
+          </template>
+          <ul class="-my-2 divide-y divide-default">
+            <li
+              v-for="request in outgoing"
+              :key="request.request_id"
+              class="flex items-center gap-3 py-3"
+              data-testid="outgoing-request"
+            >
+              <UAvatar :src="request.photo_url" :alt="request.first_name" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-highlighted">
+                  {{ request.first_name }}
+                </p>
+                <p v-if="request.username" class="truncate text-sm text-muted">
+                  @{{ request.username }}
+                </p>
+              </div>
+              <UButton
+                label="Cancel"
+                size="sm"
+                color="neutral"
+                variant="subtle"
+                :disabled="busyRequest === request.request_id"
+                @click="actOnRequest(request, 'cancel')"
+              />
+            </li>
+          </ul>
         </UCard>
 
         <UCard>

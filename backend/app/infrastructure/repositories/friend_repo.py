@@ -1,10 +1,11 @@
 import secrets
+from datetime import datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.db.tables import FriendshipRow, UserRow
+from app.infrastructure.db.tables import FriendRequestNoticeRow, FriendRequestRow, FriendshipRow, UserRow
 
 
 def generate_friend_code() -> str:
@@ -51,6 +52,14 @@ class FriendRepo:
         low, high = _pair(a, b)
         friendship = FriendshipRow(user_low_id=low, user_high_id=high)
         self.session.add(friendship)
+        await self.session.execute(
+            delete(FriendRequestRow).where(
+                or_(
+                    (FriendRequestRow.from_user_id == a) & (FriendRequestRow.to_user_id == b),
+                    (FriendRequestRow.from_user_id == b) & (FriendRequestRow.to_user_id == a),
+                )
+            )
+        )
         try:
             await self.session.commit()
         except IntegrityError:
@@ -83,3 +92,69 @@ class FriendRepo:
             or_(FriendshipRow.user_low_id == user_id, FriendshipRow.user_high_id == user_id)
         )
         return (await self.session.execute(query)).scalar_one()
+
+    async def find_request(self, from_id: int, to_id: int) -> FriendRequestRow | None:
+        query = select(FriendRequestRow).where(
+            FriendRequestRow.from_user_id == from_id, FriendRequestRow.to_user_id == to_id
+        )
+        return (await self.session.execute(query)).scalar_one_or_none()
+
+    async def get_request(self, request_id: int) -> FriendRequestRow | None:
+        return await self.session.get(FriendRequestRow, request_id)
+
+    async def create_request(self, from_id: int, to_id: int) -> FriendRequestRow | None:
+        request = FriendRequestRow(from_user_id=from_id, to_user_id=to_id)
+        self.session.add(request)
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            await self.session.rollback()
+            return None
+        return request
+
+    async def delete_request(self, request: FriendRequestRow) -> None:
+        await self.session.delete(request)
+        await self.session.commit()
+
+    async def outgoing_count(self, user_id: int) -> int:
+        query = select(func.count()).select_from(FriendRequestRow).where(
+            FriendRequestRow.from_user_id == user_id
+        )
+        return (await self.session.execute(query)).scalar_one()
+
+    async def requests_with_users(
+        self, user_id: int, *, incoming: bool
+    ) -> list[tuple[UserRow, FriendRequestRow]]:
+        mine, other = (
+            (FriendRequestRow.to_user_id, FriendRequestRow.from_user_id)
+            if incoming
+            else (FriendRequestRow.from_user_id, FriendRequestRow.to_user_id)
+        )
+        query = (
+            select(UserRow, FriendRequestRow)
+            .join(FriendRequestRow, other == UserRow.id)
+            .where(mine == user_id)
+            .order_by(FriendRequestRow.id.desc())
+        )
+        return [tuple(row) for row in (await self.session.execute(query)).all()]
+
+    async def notice_sent_since(self, from_id: int, to_id: int, since: datetime) -> bool:
+        query = select(FriendRequestNoticeRow).where(
+            FriendRequestNoticeRow.from_user_id == from_id,
+            FriendRequestNoticeRow.to_user_id == to_id,
+            FriendRequestNoticeRow.last_sent_at > since,
+        )
+        return (await self.session.execute(query)).scalar_one_or_none() is not None
+
+    async def record_notice(self, from_id: int, to_id: int, sent_at: datetime) -> None:
+        query = select(FriendRequestNoticeRow).where(
+            FriendRequestNoticeRow.from_user_id == from_id, FriendRequestNoticeRow.to_user_id == to_id
+        )
+        notice = (await self.session.execute(query)).scalar_one_or_none()
+        if notice is None:
+            self.session.add(
+                FriendRequestNoticeRow(from_user_id=from_id, to_user_id=to_id, last_sent_at=sent_at)
+            )
+        else:
+            notice.last_sent_at = sent_at
+        await self.session.commit()
