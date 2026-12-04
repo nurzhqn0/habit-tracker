@@ -359,12 +359,6 @@ async def test_invite_by_username(client):
     assert result["username"] == "ALICE5031"
 
 
-STATS_PATHS = [
-    "stats/overview", "stats/scores", "stats/history", "stats/bar", "stats/weekdays",
-    "stats/frequency", "stats/streaks", "stats/target", "stats/notes",
-]
-
-
 async def test_member_habits_view_auth_matrix(client):
     owner = bearer(await login(client, 5040))
     admin_tokens = await login(client, 5041)
@@ -398,10 +392,10 @@ async def test_member_habits_view_auth_matrix(client):
     assert (await client.get(f"{base}/overview", params=window, headers=member)).status_code == 403
     assert (await client.get(f"{base}/overview", params=window, headers=outsider)).status_code == 404
     assert (
-        await client.get(f"{base}/habits/{habit_id}/stats/overview", headers=outsider)
+        await client.get(f"{base}/habits/{habit_id}/stats/all", headers=outsider)
     ).status_code == 404
     assert (
-        await client.get(f"{base}/habits/{habit_id}/stats/overview", headers=member)
+        await client.get(f"{base}/habits/{habit_id}/stats/all", headers=member)
     ).status_code == 403
 
     # Admin and owner see exactly the linked habit.
@@ -413,19 +407,18 @@ async def test_member_habits_view_auth_matrix(client):
         assert items[0]["entries"][str(TODAY)] == 2
         assert items[0]["score"] > 0
 
-    # Admin can read habit info and every stats endpoint for the linked habit.
+    # Admin can read habit info and the stats bundle for the linked habit.
     info = await client.get(f"{base}/habits/{habit_id}", headers=admin)
     assert info.status_code == 200
     assert info.json()["id"] == habit_id
-    for path in STATS_PATHS:
-        assert (
-            await client.get(f"{base}/habits/{habit_id}/{path}", headers=admin)
-        ).status_code == 200, path
+    assert (
+        await client.get(f"{base}/habits/{habit_id}/stats/all", headers=admin)
+    ).status_code == 200
 
     # The member's unlinked personal habit stays invisible.
     assert (await client.get(f"{base}/habits/{unlinked['id']}", headers=admin)).status_code == 404
     assert (
-        await client.get(f"{base}/habits/{unlinked['id']}/stats/overview", headers=admin)
+        await client.get(f"{base}/habits/{unlinked['id']}/stats/all", headers=admin)
     ).status_code == 404
 
 
@@ -466,7 +459,7 @@ async def test_member_habit_view_cross_room_denied(client):
     assert response.json() == []
     assert (
         await client.get(
-            f"/rooms/{room_x['id']}/members/{member_id}/habits/{habit_id}/stats/overview",
+            f"/rooms/{room_x['id']}/members/{member_id}/habits/{habit_id}/stats/all",
             headers=owner,
         )
     ).status_code == 404
@@ -607,9 +600,9 @@ async def test_member_history_clamped_to_join_date(client):
     assert items[0]["entries"] == {str(TODAY): 2}
 
     stats = (
-        await client.get(f"{base}/habits/{habit['id']}/stats/overview", headers=owner)
+        await client.get(f"{base}/habits/{habit['id']}/stats/all", headers=owner)
     ).json()
-    assert stats["total_count"] == 1
+    assert stats["overview"]["total_count"] == 1
 
     # The member still sees their own full history on the personal endpoint.
     own = (

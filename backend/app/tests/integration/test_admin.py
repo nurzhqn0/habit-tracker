@@ -17,7 +17,7 @@ ADMIN_ROUTES = [
     "/admin/rooms",
     "/admin/rooms/1",
     "/admin/users/1/habits/1",
-    "/admin/users/1/habits/1/stats/overview",
+    "/admin/users/1/habits/1/stats/all",
 ]
 
 
@@ -102,11 +102,9 @@ async def test_admin_user_habit_detail_and_stats(client, admin_enabled):
     assert response.status_code == 200
     assert response.json()["name"] == "Read"
 
-    response = await client.get(f"{base}/stats/overview", headers=bearer(admin_tokens))
+    response = await client.get(f"{base}/stats/all", headers=bearer(admin_tokens))
     assert response.status_code == 200
-
-    response = await client.get(f"{base}/stats/scores", headers=bearer(admin_tokens))
-    assert response.status_code == 200
+    assert {"overview", "scores", "history"} <= set(response.json())
 
     # Habit belonging to a different user than the one in the path -> 404.
     response = await client.get(
