@@ -1,4 +1,7 @@
 import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,12 +12,27 @@ from alembic.runtime.migration import MigrationContext
 MIGRATION = Path(__file__).parents[3] / "alembic" / "versions" / "0006_add_friendships.py"
 
 
-def _upgrade(connection) -> None:
+BACKEND_DIR = Path(__file__).parents[3]
+
+
+def _run(connection, step: str) -> None:
     spec = importlib.util.spec_from_file_location("migration_0006", MIGRATION)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     with Operations.context(MigrationContext.configure(connection)):
-        module.upgrade()
+        getattr(module, step)()
+
+
+def _upgrade(connection) -> None:
+    _run(connection, "upgrade")
+
+
+def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "ENVIRONMENT": "development", "DATABASE_URL": f"sqlite+aiosqlite:///{db_path}"}
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND_DIR, env=env, capture_output=True, text=True,
+    )
 
 
 def _legacy_users(connection) -> None:
@@ -68,3 +86,29 @@ def test_friendship_pair_is_unique():
         connection.execute(insert)
     with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
         connection.execute(insert)
+
+
+def test_downgrade_removes_what_upgrade_added_keeping_users():
+    engine = _migrated_engine()
+    with engine.begin() as connection:
+        _run(connection, "downgrade")
+    with engine.connect() as connection:
+        inspector = sa.inspect(connection)
+        assert "friend_code" not in {c["name"] for c in inspector.get_columns("users")}
+        assert "friendships" not in inspector.get_table_names()
+        assert connection.execute(sa.text("SELECT COUNT(*) FROM users")).scalar() == 2
+
+
+def test_downgrade_from_a_database_created_by_the_initial_migration(tmp_path):
+    db_path = tmp_path / "fresh.db"
+    up = _alembic(db_path, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
+
+    down = _alembic(db_path, "downgrade", "0005")
+
+    assert down.returncode == 0, down.stderr[-600:]
+    engine = sa.create_engine(f"sqlite:///{db_path}")
+    with engine.connect() as connection:
+        inspector = sa.inspect(connection)
+        assert "friend_code" not in {c["name"] for c in inspector.get_columns("users")}
+        assert "friendships" not in inspector.get_table_names()

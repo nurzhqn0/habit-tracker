@@ -1,7 +1,7 @@
 import secrets
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.db.tables import FriendshipRow, UserRow
@@ -25,8 +25,14 @@ class FriendRepo:
 
     async def ensure_code(self, user: UserRow) -> str:
         if user.friend_code is None:
-            user.friend_code = generate_friend_code()
+            await self.session.execute(
+                update(UserRow)
+                .where(UserRow.id == user.id, UserRow.friend_code.is_(None))
+                .values(friend_code=generate_friend_code())
+                .execution_options(synchronize_session=False)
+            )
             await self.session.commit()
+            await self.session.refresh(user)
         return user.friend_code
 
     async def rotate_code(self, user: UserRow) -> str:
@@ -49,14 +55,13 @@ class FriendRepo:
         if existing is not None:
             return existing
         low, high = _pair(a, b)
-        friendship = FriendshipRow(user_low_id=low, user_high_id=high)
-        self.session.add(friendship)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            return await self.get(a, b)
-        return friendship
+        await self.session.execute(
+            insert(FriendshipRow)
+            .values(user_low_id=low, user_high_id=high)
+            .on_conflict_do_nothing(index_elements=["user_low_id", "user_high_id"])
+        )
+        await self.session.commit()
+        return await self.get(a, b)
 
     async def remove(self, a: int, b: int) -> None:
         friendship = await self.get(a, b)

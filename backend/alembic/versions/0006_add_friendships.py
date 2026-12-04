@@ -40,6 +40,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("friendships")
-    op.drop_index("ix_users_friend_code", table_name="users")
-    op.drop_column("users", "friend_code")
+    inspector = sa.inspect(op.get_bind())
+
+    if "friendships" in inspector.get_table_names():
+        op.drop_table("friendships")
+
+    if "friend_code" in {col["name"] for col in inspector.get_columns("users")}:
+        indexes = {index["name"] for index in inspector.get_indexes("users")}
+        with op.batch_alter_table("users") as batch:
+            if "ix_users_friend_code" in indexes:
+                batch.drop_index("ix_users_friend_code")
+            batch.drop_column("friend_code")
