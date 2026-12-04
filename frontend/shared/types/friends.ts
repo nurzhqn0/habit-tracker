@@ -20,12 +20,29 @@ export interface FriendInviteCard {
   already_friends: boolean;
 }
 
+export interface SharedHabit {
+  id: number;
+  name: string;
+  color: number;
+  score: number;
+  streak: number;
+  last7: number[];
+}
+
+export interface FriendSummary {
+  habits: number;
+  best_streak: number;
+  today_percent: number;
+}
+
 export interface FriendProfile {
   id: number;
   first_name: string;
   username: string | null;
   photo_url: string;
   friend_count: number;
+  summary: FriendSummary | null;
+  shared_habits: SharedHabit[];
 }
 
 export type FriendRequestStatus =

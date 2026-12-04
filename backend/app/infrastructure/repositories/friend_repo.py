@@ -5,7 +5,14 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.db.tables import FriendRequestNoticeRow, FriendRequestRow, FriendshipRow, UserRow
+from app.infrastructure.db.tables import (
+    FriendRequestNoticeRow,
+    FriendRequestRow,
+    FriendshipRow,
+    HabitRow,
+    HabitShareRow,
+    UserRow,
+)
 
 
 def generate_friend_code() -> str:
@@ -71,7 +78,15 @@ class FriendRepo:
         friendship = await self.get(a, b)
         if friendship is not None:
             await self.session.delete(friendship)
+            await self._delete_shares(a, b)
+            await self._delete_shares(b, a)
             await self.session.commit()
+
+    async def _delete_shares(self, owner_id: int, viewer_id: int) -> None:
+        owned = select(HabitRow.id).where(HabitRow.user_id == owner_id)
+        await self.session.execute(
+            delete(HabitShareRow).where(HabitShareRow.user_id == viewer_id, HabitShareRow.habit_id.in_(owned))
+        )
 
     async def friends_of(self, user_id: int) -> list[tuple[UserRow, FriendshipRow]]:
         query = (

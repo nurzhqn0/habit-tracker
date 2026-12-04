@@ -77,3 +77,8 @@ class EntryOut(BaseModel):
     date: date
     value: int
     notes: str
+
+
+class HabitSharing(BaseModel):
+    all_friends: bool
+    friend_ids: list[int]

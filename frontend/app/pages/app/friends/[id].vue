@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Friend, FriendProfile } from "~~/shared/types/friends";
+import { YES_AUTO, YES_MANUAL } from "~~/shared/types/habits";
+import { paletteColor } from "~/composables/usePalette";
 import { apiFetch, statusOf } from "~/services/api/client";
 
 definePageMeta({ layout: "dashboard" });
@@ -21,6 +23,8 @@ onMounted(() =>
     if (statusOf(error) === 404) missing.value = true;
   }),
 );
+
+const dayDone = (value: number) => value === YES_AUTO || value === YES_MANUAL;
 
 const removeOpen = ref(false);
 const busy = ref(false);
@@ -112,6 +116,54 @@ async function remove() {
               </p>
             </div>
           </div>
+        </UCard>
+
+        <UCard v-if="profile.summary" data-testid="friend-summary">
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div>
+              <p class="text-xl font-semibold text-highlighted">{{ profile.summary.habits }}</p>
+              <p class="text-xs text-muted">shared {{ profile.summary.habits === 1 ? "habit" : "habits" }}</p>
+            </div>
+            <div>
+              <p class="text-xl font-semibold text-highlighted">{{ profile.summary.best_streak }}</p>
+              <p class="text-xs text-muted">best streak</p>
+            </div>
+            <div>
+              <p class="text-xl font-semibold text-highlighted">{{ profile.summary.today_percent }}%</p>
+              <p class="text-xs text-muted">done today</p>
+            </div>
+          </div>
+        </UCard>
+
+        <UCard v-if="profile.shared_habits.length">
+          <template #header>
+            <p class="font-semibold text-highlighted">Shared habits</p>
+          </template>
+          <ul class="-my-2 divide-y divide-default">
+            <li
+              v-for="habit in profile.shared_habits"
+              :key="habit.id"
+              class="flex items-center gap-3 py-3"
+              data-testid="shared-habit-row"
+            >
+              <ScoreRing :score="habit.score" :color="paletteColor(habit.color)" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-highlighted">{{ habit.name }}</p>
+                <p v-if="habit.streak >= 1" class="flex items-center gap-0.5 text-xs text-muted">
+                  <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                  {{ habit.streak }}
+                </p>
+              </div>
+              <div class="flex shrink-0 gap-1" aria-hidden="true">
+                <span
+                  v-for="(value, index) in habit.last7"
+                  :key="index"
+                  class="size-3 rounded-full bg-accented"
+                  :style="dayDone(value) ? { backgroundColor: paletteColor(habit.color) } : undefined"
+                />
+              </div>
+            </li>
+          </ul>
         </UCard>
       </div>
 

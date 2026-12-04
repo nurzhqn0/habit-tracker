@@ -64,3 +64,26 @@ test("login → create habit → toggle days → charts → room → leaderboard
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.getByText("@nobody_here is not on HabitFlow yet")).toBeVisible();
 });
+
+test("habit edit form: share with all friends saves and reloads", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Dev login/ }).click();
+  await page.waitForURL("**/app");
+
+  await page.getByRole("button", { name: "New habit" }).click();
+  await page.getByPlaceholder("e.g. Meditate").fill("Shared habit");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByText("Shared habit", { exact: true }).click();
+  await page.waitForURL("**/app/habits/**");
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  const section = page.getByTestId("share-section");
+  await expect(section.getByText("No friends yet")).toBeVisible();
+  await section.getByRole("switch").click();
+  await expect(section.getByText("No friends yet")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(section).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(section.getByRole("switch")).toBeChecked();
+});

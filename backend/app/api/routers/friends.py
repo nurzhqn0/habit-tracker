@@ -10,8 +10,11 @@ from app.api.schemas.friends import (
     FriendRequestOut,
     FriendRequestResultOut,
     FriendRequestsOut,
+    FriendSummaryOut,
+    SharedHabitOut,
 )
 from app.application.use_cases import friend_requests as requests_uc
+from app.application.use_cases import habit_sharing as sharing_uc
 from app.domain.errors import NotFoundError, ValidationError
 from app.infrastructure.db.tables import FriendRequestRow, FriendshipRow, UserRow
 from app.infrastructure.repositories.friend_repo import FriendRepo
@@ -145,9 +148,18 @@ async def friend_profile(user_id: int, user: CurrentUserDep, session: SessionDep
     friend = await session.get(UserRow, user_id)
     if friend is None or not await repo.are_friends(user.id, user_id):
         raise NotFoundError("Friend not found")
+    summary, items = await sharing_uc.shared_with_viewer(session, friend.id, user.id)
     return FriendProfileOut(
         id=friend.id, first_name=friend.first_name, username=friend.username,
         photo_url=_avatar(friend.id), friend_count=await repo.count(friend.id),
+        summary=FriendSummaryOut(**summary.__dict__) if summary else None,
+        shared_habits=[
+            SharedHabitOut(
+                id=item.habit.id, name=item.habit.name, color=item.habit.color,
+                score=item.score, streak=item.streak, last7=item.last7,
+            )
+            for item in items
+        ],
     )
 
 
