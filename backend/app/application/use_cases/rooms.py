@@ -9,7 +9,7 @@ from app.application.use_cases import entries as entries_uc
 from app.application.use_cases import habits as habits_uc
 from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.models.entry import SKIP, UNKNOWN, YES_MANUAL, next_toggle_value
-from app.infrastructure.db.tables import HabitLinkRow, HabitRow, RoomHabitRow, RoomRow
+from app.infrastructure.db.tables import EntryRow, HabitLinkRow, HabitRow, RoomHabitRow, RoomRow
 
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
 from app.infrastructure.repositories.room_repo import RoomRepo, generate_invite_code
@@ -252,6 +252,18 @@ async def delete_room_habit(session: AsyncSession, user_id: int, room_id: int, r
     await session.commit()
 
 
+async def _load_linked_habits(
+    session: AsyncSession, links: list[HabitLinkRow]
+) -> tuple[dict[int, HabitRow], dict[int, list[EntryRow]]]:
+    habits = await HabitRepo(session).get_many([link.habit_id for link in links])
+    owned = {
+        link.habit_id: habits[link.habit_id]
+        for link in links
+        if link.habit_id in habits and habits[link.habit_id].user_id == link.user_id
+    }
+    return owned, await EntryRepo(session).all_for_habits(list(owned))
+
+
 @dataclass
 class RoomHabitOverviewItem:
     habit: RoomHabitRow
@@ -286,40 +298,36 @@ async def get_room_habits_overview(
 
     user_room_entries = await repo.all_room_entries_for_user_habits(room_habit_ids, user_id)
 
-    habit_repo = HabitRepo(session)
-    entry_repo = EntryRepo(session)
     prefs = await UserRepo(session).get_or_create_preferences(user_id)
     today = habit_math.user_today(prefs)
+    owned_habits, linked_entries = await _load_linked_habits(session, list(user_links.values()))
 
     items: list[RoomHabitOverviewItem] = []
     for rh in room_habits:
         link = user_links.get(rh.id)
-        if link is not None:
-            try:
-                habit_row = await habit_repo.get_owned(link.habit_id, user_id)
-                domain_habit = habit_math.to_domain(habit_row)
-                entry_rows = await entry_repo.all_for_habit(habit_row.id)
-                computed = habit_math.computed_entries_for(domain_habit, entry_rows)
-                score = habit_math.score_on(domain_habit, computed, today)
-                streak = habit_math.current_streak(domain_habit, computed, today)
-                notes_dict = {
-                    r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
-                }
-                items.append(
-                    RoomHabitOverviewItem(
-                        habit=rh,
-                        score=score,
-                        streak=streak,
-                        entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
-                        notes=notes_dict,
-                        linked_habit_id=habit_row.id,
-                        linked_habit_name=habit_row.name,
-                        members_linked=members_linked_counts.get(rh.id, 0),
-                    )
+        habit_row = owned_habits.get(link.habit_id) if link is not None else None
+        if habit_row is not None:
+            domain_habit = habit_math.to_domain(habit_row)
+            entry_rows = linked_entries[habit_row.id]
+            computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+            score = habit_math.score_on(domain_habit, computed, today)
+            streak = habit_math.current_streak(domain_habit, computed, today)
+            notes_dict = {
+                r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+            }
+            items.append(
+                RoomHabitOverviewItem(
+                    habit=rh,
+                    score=score,
+                    streak=streak,
+                    entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                    notes=notes_dict,
+                    linked_habit_id=habit_row.id,
+                    linked_habit_name=habit_row.name,
+                    members_linked=members_linked_counts.get(rh.id, 0),
                 )
-                continue
-            except NotFoundError:
-                pass
+            )
+            continue
 
         # Direct in-room habit
         domain_habit = habit_math.to_domain(rh)
@@ -590,14 +598,12 @@ async def leaderboard(
         links_by_user.setdefault(link.user_id, []).append(link)
 
     room_entries_by_habit_user = await repo.all_room_entries_for_habits(room_habit_ids)
-    habit_repo = HabitRepo(session)
-    entry_repo = EntryRepo(session)
-    user_repo = UserRepo(session)
+    prefs_by_user = await UserRepo(session).preferences_for_users([user.id for _, user in members])
+    owned_habits, linked_entries = await _load_linked_habits(session, links)
 
     rows: list[LeaderboardRow] = []
     for membership, user in members:
-        prefs = await user_repo.get_or_create_preferences(user.id)
-        today = habit_math.user_today(prefs)
+        today = habit_math.user_today(prefs_by_user.get(user.id))
         if window is not None:
             since, until = window
         elif period == "week":
@@ -618,12 +624,11 @@ async def leaderboard(
         for room_habit in room_habits:
             link = user_link_by_rh.get(room_habit.id)
             if link is not None:
-                try:
-                    habit_row = await habit_repo.get_owned(link.habit_id, user.id)
-                    habit = habit_math.to_domain(habit_row)
-                    entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
-                except NotFoundError:
+                habit_row = owned_habits.get(link.habit_id)
+                if habit_row is None:
                     continue
+                habit = habit_math.to_domain(habit_row)
+                entry_rows = [r for r in linked_entries[habit_row.id] if r.date >= joined]
             else:
                 habit = habit_math.to_domain(room_habit)
                 entry_rows = [
@@ -696,39 +701,35 @@ async def member_overview(
     member_room_entries = await repo.all_room_entries_for_user_habits(room_habit_ids, member_id)
 
 
-    habit_repo = HabitRepo(session)
-    entry_repo = EntryRepo(session)
     user_repo = UserRepo(session)
     member_prefs = await user_repo.get_or_create_preferences(member_id)
     today = habit_math.user_today(member_prefs)
     joined = membership.joined_at.date()
+    owned_habits, linked_entries = await _load_linked_habits(session, list(member_links.values()))
 
     items: list[habits_uc.HabitOverviewItem] = []
     for rh in room_habits:
         link = member_links.get(rh.id)
-        if link is not None:
-            try:
-                habit_row = await habit_repo.get_owned(link.habit_id, member_id)
-                domain_habit = habit_math.to_domain(habit_row)
-                entry_rows = [r for r in await entry_repo.all_for_habit(habit_row.id) if r.date >= joined]
-                computed = habit_math.computed_entries_for(domain_habit, entry_rows)
-                score = habit_math.score_on(domain_habit, computed, today)
-                streak = habit_math.current_streak(domain_habit, computed, today)
-                notes_dict = {
-                    r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
-                }
-                items.append(
-                    habits_uc.HabitOverviewItem(
-                        habit=habit_row,
-                        score=score,
-                        streak=streak,
-                        entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
-                        notes=notes_dict,
-                    )
+        habit_row = owned_habits.get(link.habit_id) if link is not None else None
+        if habit_row is not None:
+            domain_habit = habit_math.to_domain(habit_row)
+            entry_rows = [r for r in linked_entries[habit_row.id] if r.date >= joined]
+            computed = habit_math.computed_entries_for(domain_habit, entry_rows)
+            score = habit_math.score_on(domain_habit, computed, today)
+            streak = habit_math.current_streak(domain_habit, computed, today)
+            notes_dict = {
+                r.date: r.notes for r in entry_rows if r.notes and from_date <= r.date <= to_date
+            }
+            items.append(
+                habits_uc.HabitOverviewItem(
+                    habit=habit_row,
+                    score=score,
+                    streak=streak,
+                    entries={d: e.value for d, e in computed.items() if from_date <= d <= to_date},
+                    notes=notes_dict,
                 )
-                continue
-            except NotFoundError:
-                pass
+            )
+            continue
 
         # Unlinked room habit
         domain_habit = habit_math.to_domain(rh)
