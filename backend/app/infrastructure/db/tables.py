@@ -140,6 +140,7 @@ class RoomHabitRow(Base):
     target_type: Mapped[int] = mapped_column(Integer, default=0)
     target_value: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

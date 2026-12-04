@@ -195,15 +195,28 @@ async def create_room_habit(session: AsyncSession, user_id: int, room_id: int, f
     await _require_admin(session, room_id, user_id)
     if not str(fields.get("name", "")).strip():
         raise ValidationError("Habit name must not be empty")
+    repo = RoomRepo(session)
     habit = RoomHabitRow(
-        room_id=room_id, created_by=user_id,
+        room_id=room_id, created_by=user_id, position=await repo.next_habit_position(room_id),
         **{k: v for k, v in fields.items() if k in ROOM_HABIT_FIELDS},
     )
     session.add(habit)
     await session.flush()
-    await RoomRepo(session).add_event(room_id, user_id, "room_habit_created", room_habit_id=habit.id)
+    await repo.add_event(room_id, user_id, "room_habit_created", room_habit_id=habit.id)
     await session.commit()
     return habit
+
+
+async def reorder_room_habits(
+    session: AsyncSession, user_id: int, room_id: int, ordered_ids: list[int]
+) -> None:
+    await _require_admin(session, room_id, user_id)
+    habits = {h.id: h for h in await RoomRepo(session).room_habits(room_id)}
+    if len(ordered_ids) != len(habits) or set(ordered_ids) != set(habits):
+        raise ValidationError("ordered_ids must contain exactly all room habit ids")
+    for position, habit_id in enumerate(ordered_ids):
+        habits[habit_id].position = position
+    await session.commit()
 
 
 async def update_room_habit(

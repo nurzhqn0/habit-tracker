@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
+import draggable from "vuedraggable";
 import type { RoomHabitWithLink } from "~~/shared/types/rooms";
 import type { Preferences } from "~~/shared/types/api";
 import { apiFetch } from "~/services/api/client";
@@ -92,6 +93,34 @@ async function deleteHabit() {
   } catch {
     toast.add({ title: "Could not delete room habit", color: "error" });
   }
+}
+
+const sortItems = computed<DropdownMenuItem[]>(() =>
+  (
+    [
+      ["manual", "Manual order", "i-lucide-grip-vertical"],
+      ["name", "By name", "i-lucide-arrow-down-a-z"],
+      ["color", "By color", "i-lucide-palette"],
+      ["strength", "By strength", "i-lucide-trending-up"],
+      ["today", "By today's status", "i-lucide-circle-check"],
+    ] as const
+  ).map(([value, label, icon]) => ({
+    label,
+    icon,
+    type: "checkbox" as const,
+    checked: store.sort === value,
+    onSelect: () => {
+      store.sort = value;
+    },
+  })),
+);
+
+const dragEnabled = computed(() => store.isAdmin && store.sort === "manual");
+
+async function onReorder(items: RoomHabitWithLink[]) {
+  await store.reorder(items.map((i) => i.habit.id)).catch(() => {
+    toast.add({ title: "Could not reorder", color: "error" });
+  });
 }
 
 function formatRoomStreak(streak: number, habit: RoomHabitWithLink["habit"]): string {
@@ -202,63 +231,85 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
           class="border-default flex h-12 items-center border-b px-2 pb-2 sm:px-3"
         >
           <div class="flex-1" />
-        </div>
-
-        <!-- Room Habits List -->
-        <div
-          v-for="item in store.habits"
-          :key="item.habit.id"
-          data-testid="room-habit-row"
-          class="border-default bg-default flex h-14 items-center gap-2 border-b px-2 sm:gap-2.5 sm:px-3"
-        >
-          <HabitScoreRing
-            :score="item.score"
-            :color="paletteColor(item.habit.color)"
-          />
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <span
-                class="size-2 shrink-0 rounded-full"
-                :style="{ backgroundColor: paletteColor(item.habit.color) }"
-              />
-              <p
-                class="truncate text-sm font-medium"
-                :style="{ color: paletteColor(item.habit.color) }"
-              >
-                {{ item.habit.name }}
-              </p>
-            </div>
-            <div class="text-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
-              <span v-if="item.streak >= 1" class="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
-                <UIcon name="i-lucide-flame" class="size-3 text-amber-500" />
-                {{ formatRoomStreak(item.streak, item.habit) }}
-              </span>
-              <span v-if="item.habit.type === 1" class="shrink-0 whitespace-nowrap">
-                {{ item.habit.target_type === 0 ? "≥" : "≤" }}
-                {{ item.habit.target_value }} {{ item.habit.unit }}
-              </span>
-              <span
-                v-if="item.linked_habit_id"
-                class="text-primary flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium"
-                title="Attached to personal habit"
-              >
-                <UIcon name="i-lucide-link-2" class="size-3" />
-                Attached
-              </span>
-            </div>
-          </div>
-
-          <UDropdownMenu :items="habitMenu(item)">
+          <UDropdownMenu :items="sortItems">
             <UButton
-              icon="i-lucide-ellipsis-vertical"
+              icon="i-lucide-arrow-up-down"
               color="neutral"
               variant="ghost"
               size="xs"
-              class="shrink-0"
-              aria-label="Habit options"
+              aria-label="Sort"
             />
           </UDropdownMenu>
         </div>
+
+        <!-- Room Habits List -->
+        <draggable
+          :model-value="store.sortedHabits"
+          item-key="habit.id"
+          handle=".drag-handle"
+          :disabled="!dragEnabled"
+          @update:model-value="onReorder"
+        >
+          <template #item="{ element: item }">
+            <div
+              data-testid="room-habit-row"
+              class="border-default bg-default flex h-14 items-center gap-2 border-b px-2 sm:gap-2.5 sm:px-3"
+            >
+              <UIcon
+                v-if="dragEnabled"
+                name="i-lucide-grip-vertical"
+                class="drag-handle text-dimmed w-5 shrink-0 cursor-grab"
+              />
+              <HabitScoreRing
+                :score="item.score"
+                :color="paletteColor(item.habit.color)"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="size-2 shrink-0 rounded-full"
+                    :style="{ backgroundColor: paletteColor(item.habit.color) }"
+                  />
+                  <p
+                    class="truncate text-sm font-medium"
+                    :style="{ color: paletteColor(item.habit.color) }"
+                  >
+                    {{ item.habit.name }}
+                  </p>
+                </div>
+                <div class="text-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+                  <span v-if="item.streak >= 1" class="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
+                    <UIcon name="i-lucide-flame" class="size-3 text-amber-500" />
+                    {{ formatRoomStreak(item.streak, item.habit) }}
+                  </span>
+                  <span v-if="item.habit.type === 1" class="shrink-0 whitespace-nowrap">
+                    {{ item.habit.target_type === 0 ? "≥" : "≤" }}
+                    {{ item.habit.target_value }} {{ item.habit.unit }}
+                  </span>
+                  <span
+                    v-if="item.linked_habit_id"
+                    class="text-primary flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium"
+                    title="Attached to personal habit"
+                  >
+                    <UIcon name="i-lucide-link-2" class="size-3" />
+                    Attached
+                  </span>
+                </div>
+              </div>
+
+              <UDropdownMenu :items="habitMenu(item)">
+                <UButton
+                  icon="i-lucide-ellipsis-vertical"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  class="shrink-0"
+                  aria-label="Habit options"
+                />
+              </UDropdownMenu>
+            </div>
+          </template>
+        </draggable>
       </div>
 
       <!-- RIGHT COLUMN: Interactive Dates Grid -->
@@ -285,7 +336,7 @@ function habitMenu(item: RoomHabitWithLink): DropdownMenuItem[][] {
 
           <!-- Cells Grid -->
           <div
-            v-for="item in store.habits"
+            v-for="item in store.sortedHabits"
             :key="item.habit.id"
             class="border-default flex h-14 w-full items-center justify-start gap-2 border-b px-2"
           >

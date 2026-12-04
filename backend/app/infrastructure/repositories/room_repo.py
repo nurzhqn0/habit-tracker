@@ -1,7 +1,7 @@
 from datetime import date as Date
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.errors import NotFoundError
@@ -69,8 +69,20 @@ class RoomRepo:
         return [(m, u) for m, u in (await self.session.execute(query)).all()]
 
     async def room_habits(self, room_id: int) -> list[RoomHabitRow]:
-        query = select(RoomHabitRow).where(RoomHabitRow.room_id == room_id)
+        query = (
+            select(RoomHabitRow)
+            .where(RoomHabitRow.room_id == room_id)
+            .order_by(RoomHabitRow.position, RoomHabitRow.id)
+        )
         return list((await self.session.execute(query)).scalars().all())
+
+    async def next_habit_position(self, room_id: int) -> int:
+        max_position = await self.session.scalar(
+            select(func.coalesce(func.max(RoomHabitRow.position), -1)).where(
+                RoomHabitRow.room_id == room_id
+            )
+        )
+        return max_position + 1
 
     async def get_room_habit(self, room_id: int, room_habit_id: int) -> RoomHabitRow:
         habit = await self.session.get(RoomHabitRow, room_habit_id)

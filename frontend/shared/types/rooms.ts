@@ -9,6 +9,8 @@ export interface Room {
   created_at: string;
 }
 
+export type RoomSort = "manual" | "name" | "color" | "strength" | "today";
+
 export interface RoomMember {
   user_id: number;
   first_name: string;

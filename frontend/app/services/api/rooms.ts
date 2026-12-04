@@ -104,6 +104,13 @@ export function createRoomHabit(roomId: number, form: RoomHabitForm) {
   return apiFetch(`/rooms/${roomId}/habits`, { method: "POST", body: form });
 }
 
+export function reorderRoomHabits(roomId: number, orderedIds: number[]) {
+  return apiFetch(`/rooms/${roomId}/habits/positions`, {
+    method: "PUT",
+    body: { ordered_ids: orderedIds },
+  });
+}
+
 export function updateRoomHabit(
   roomId: number,
   habitId: number,
