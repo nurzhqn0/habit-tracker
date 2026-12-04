@@ -8,22 +8,43 @@ import type {
 import type { EntryChange } from "~~/shared/types/habits";
 import type { RoomHabitForm, RoomSettingsForm } from "~/services/api/rooms";
 import * as roomsApi from "~/services/api/rooms";
-import { todayKey } from "~/composables/useDates";
+import { lastNDateKeys, todayKey } from "~/composables/useDates";
 
-/** State of the room currently open at /app/rooms/:id, shared by the
- *  room page and its tab/modal components. */
+/** What the room page shows, cached per room under `roomKey(id)`. */
+interface RoomBundle {
+  room: Room;
+  habits: RoomHabitWithLink[];
+  members: RoomMember[];
+}
+
+export const ROOMS_KEY = "rooms";
+export const roomKey = (roomId: number) => `room/${roomId}`;
+
+/** The room currently open at /app/rooms/:id, shared by the room page and its
+ *  tab/modal components. Its data lives in the shared cache, so reopening a
+ *  room shows the last data while a quiet refetch runs. */
 export const useRoomStore = defineStore("room", {
   state: () => ({
     roomId: 0,
-    room: null as Room | null,
-    habits: [] as RoomHabitWithLink[],
-    members: [] as RoomMember[],
+    seed: null as Room | null,
     loading: true,
     sort: "manual" as RoomSort,
     from: "",
     to: "",
   }),
   getters: {
+    bundle(): RoomBundle | undefined {
+      return useCacheStore().get<RoomBundle>(roomKey(this.roomId));
+    },
+    room(): Room | null {
+      return this.bundle?.room ?? this.seed;
+    },
+    habits(): RoomHabitWithLink[] {
+      return this.bundle?.habits ?? [];
+    },
+    members(): RoomMember[] {
+      return this.bundle?.members ?? [];
+    },
     isOwner(): boolean {
       return this.room?.owner_id === useAuthStore().user?.id;
     },
@@ -55,40 +76,50 @@ export const useRoomStore = defineStore("room", {
     },
   },
   actions: {
-    async load(roomId: number, range?: { from: string; to: string }) {
+    async load(roomId: number) {
       const view = useRoomViewStore();
+      const week = lastNDateKeys(7);
       this.roomId = roomId;
-      if (range) {
-        this.from = range.from;
-        this.to = range.to;
-      }
+      this.from = week[week.length - 1]!;
+      this.to = week[0]!;
       // Seed from the room card the user tapped so the title shows instantly.
-      this.room = view.viewedRoom?.id === roomId ? view.viewedRoom : null;
-      this.habits = [];
-      this.members = [];
-      this.loading = true;
+      this.seed = view.viewedRoom?.id === roomId ? view.viewedRoom : null;
+      this.loading = !this.bundle;
+      const range = { from: this.from, to: this.to };
       try {
-        this.room = await roomsApi.getRoom(roomId);
-        await this.refresh();
+        await useCacheStore().revalidate(roomKey(roomId), async () => {
+          const [room, habits, members] = await Promise.all([
+            roomsApi.getRoom(roomId),
+            roomsApi.listRoomHabits(roomId, range),
+            roomsApi.listMembers(roomId),
+          ]);
+          return { room, habits, members };
+        });
       } finally {
-        this.loading = false;
+        if (this.roomId === roomId) this.loading = false;
       }
+    },
+
+    _patch(roomId: number, patch: Partial<RoomBundle>) {
+      const bundle = useCacheStore().get<RoomBundle>(roomKey(roomId));
+      if (bundle) Object.assign(bundle, patch);
     },
 
     async setRange(from: string, to: string) {
+      const roomId = this.roomId;
       this.from = from;
       this.to = to;
-      if (this.roomId) {
-        this.habits = await roomsApi.listRoomHabits(this.roomId, { from, to });
-      }
+      this._patch(roomId, { habits: await roomsApi.listRoomHabits(roomId, { from, to }) });
     },
 
     async refresh() {
-      const range = this.from && this.to ? { from: this.from, to: this.to } : undefined;
-      [this.habits, this.members] = await Promise.all([
-        roomsApi.listRoomHabits(this.roomId, range),
-        roomsApi.listMembers(this.roomId),
+      const roomId = this.roomId;
+      const range = { from: this.from, to: this.to };
+      const [habits, members] = await Promise.all([
+        roomsApi.listRoomHabits(roomId, range),
+        roomsApi.listMembers(roomId),
       ]);
+      this._patch(roomId, { habits, members });
     },
 
     _applyChange(roomHabitId: number, change: EntryChange) {
@@ -144,17 +175,19 @@ export const useRoomStore = defineStore("room", {
 
     async deleteHabit(habitId: number) {
       await roomsApi.deleteRoomHabit(this.roomId, habitId);
+      this._patch(this.roomId, { habits: this.habits.filter((i) => i.habit.id !== habitId) });
       await this.refresh();
     },
 
     async reorder(orderedIds: number[]) {
+      const roomId = this.roomId;
       const previous = this.habits;
       const byId = new Map(previous.map((item) => [item.habit.id, item]));
-      this.habits = orderedIds.map((id) => byId.get(id)!);
+      this._patch(roomId, { habits: orderedIds.map((id) => byId.get(id)!) });
       try {
-        await roomsApi.reorderRoomHabits(this.roomId, orderedIds);
+        await roomsApi.reorderRoomHabits(roomId, orderedIds);
       } catch (error) {
-        this.habits = previous;
+        this._patch(roomId, { habits: previous });
         throw error;
       }
     },
@@ -169,25 +202,42 @@ export const useRoomStore = defineStore("room", {
       await this.refresh();
     },
 
+    _forget(roomId: number) {
+      const cache = useCacheStore();
+      const list = cache.get<Room[]>(ROOMS_KEY);
+      if (list) cache.set(ROOMS_KEY, list.filter((room) => room.id !== roomId));
+    },
+
     async removeMember(userId: number) {
       await roomsApi.removeMember(this.roomId, userId);
       // Leaving the room ourselves revokes access — skip the refetch.
-      if (userId !== useAuthStore().user?.id) await this.refresh();
+      if (userId === useAuthStore().user?.id) {
+        this._forget(this.roomId);
+        return;
+      }
+      this._patch(this.roomId, { members: this.members.filter((m) => m.user_id !== userId) });
+      await this.refresh();
     },
 
     async setRole(userId: number, role: "admin" | "member") {
       await roomsApi.setMemberRole(this.roomId, userId, role);
+      const member = this.members.find((m) => m.user_id === userId);
+      if (member) member.role = role;
       await this.refresh();
     },
 
     async transferOwnership(userId: number) {
       await roomsApi.transferOwnership(this.roomId, userId);
-      this.room = await roomsApi.getRoom(this.roomId);
+      this._patch(this.roomId, { room: await roomsApi.getRoom(this.roomId) });
       await this.refresh();
     },
 
     async updateRoom(form: RoomSettingsForm) {
-      this.room = await roomsApi.updateRoom(this.roomId, form);
+      const room = await roomsApi.updateRoom(this.roomId, form);
+      this._patch(this.roomId, { room });
+      const list = useCacheStore().get<Room[]>(ROOMS_KEY);
+      const entry = list?.find((r) => r.id === room.id);
+      if (entry) Object.assign(entry, room);
     },
 
     async rotateInvite() {
@@ -198,6 +248,7 @@ export const useRoomStore = defineStore("room", {
 
     async deleteRoom() {
       await roomsApi.deleteRoom(this.roomId);
+      this._forget(this.roomId);
     },
   },
 });

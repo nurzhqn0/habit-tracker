@@ -20,7 +20,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 10 | `/broadcast` is gated on a hardcoded username, not `ADMIN_USERNAME` | idea | |
 | 11 | `routers/rooms.py` defaults `to_date` to the server date, not the user's today | idea | |
 | 12 | Room habit order: admins drag a shared order, members sort their view | done | [12-room-habit-order.md](12-room-habit-order.md) |
-| 13 | Client cache: no spinner when returning to a page | ready | [13-client-cache.md](13-client-cache.md) |
+| 13 | Client cache: no spinner when returning to a page | done | [13-client-cache.md](13-client-cache.md) |
 | 14 | Batch room queries (leaderboard, room and member overview N+1) | ready | [14-room-query-batching.md](14-room-query-batching.md) |
 | 15 | One stats request for a habit page | ready | [15-habit-stats-bundle.md](15-habit-stats-bundle.md) |
 | 16 | Profile tab and friends by invite link | ready | [16-friends-profile.md](16-friends-profile.md) |

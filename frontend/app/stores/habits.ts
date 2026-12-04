@@ -79,8 +79,11 @@ export const useHabitsStore = defineStore("habits", {
     },
 
     async updateHabit(habitId: number, form: Partial<HabitForm> & { clear_reminder?: boolean }) {
-      await apiFetch<Habit>(`/habits/${habitId}`, { method: "PATCH", body: form });
+      const saved = await apiFetch<Habit>(`/habits/${habitId}`, { method: "PATCH", body: form });
+      const item = this.items.find((i) => i.habit.id === habitId);
+      if (item) Object.assign(item.habit, saved);
       await this.reload();
+      return saved;
     },
 
     async deleteHabit(habitId: number) {

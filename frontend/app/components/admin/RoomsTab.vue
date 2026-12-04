@@ -3,8 +3,8 @@ import type { AdminRoomListItem } from "~~/shared/types/admin";
 import { listAdminRooms } from "~/services/api/admin";
 
 const toast = useToast();
-const rooms = ref<AdminRoomListItem[]>([]);
-const loading = ref(true);
+const { data, loading, refresh } = useCached("admin/rooms", listAdminRooms);
+const rooms = computed<AdminRoomListItem[]>(() => data.value ?? []);
 const search = ref("");
 
 const filtered = computed(() => {
@@ -18,15 +18,9 @@ const filtered = computed(() => {
   );
 });
 
-onMounted(async () => {
-  try {
-    rooms.value = await listAdminRooms();
-  } catch {
-    toast.add({ title: "Could not load rooms", color: "error" });
-  } finally {
-    loading.value = false;
-  }
-});
+onMounted(() =>
+  refresh().catch(() => toast.add({ title: "Could not load rooms", color: "error" })),
+);
 </script>
 
 <template>

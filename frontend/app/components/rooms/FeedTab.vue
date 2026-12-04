@@ -4,24 +4,26 @@ import { getFeed } from "~/services/api/rooms";
 
 const store = useRoomStore();
 
-const feed = ref<FeedEvent[]>([]);
-const cursor = ref<number | null>(null);
-const done = ref(false);
+const PAGE = 30;
 
-async function load(more = false) {
-  if (done.value && more) return;
-  const events = await getFeed(store.roomId, {
-    limit: 30,
-    ...(more && cursor.value ? { cursor: cursor.value } : {}),
-  });
-  feed.value = more ? [...feed.value, ...events] : events;
-  cursor.value = events.length
-    ? events[events.length - 1]!.id
-    : cursor.value;
-  done.value = events.length < 30;
+const { data, refresh } = useCached(
+  () => `room/${store.roomId}/feed`,
+  async () => {
+    const events = await getFeed(store.roomId, { limit: PAGE });
+    return { events, done: events.length < PAGE };
+  },
+);
+const feed = computed<FeedEvent[]>(() => data.value?.events ?? []);
+const done = computed(() => data.value?.done ?? false);
+
+async function loadMore() {
+  if (!data.value || data.value.done) return;
+  const cursor = data.value.events.at(-1)?.id;
+  const events = await getFeed(store.roomId, { limit: PAGE, ...(cursor ? { cursor } : {}) });
+  data.value = { events: [...data.value.events, ...events], done: events.length < PAGE };
 }
 
-onMounted(() => load());
+onMounted(refresh);
 
 function feedText(event: FeedEvent): string {
   switch (event.type) {
@@ -70,7 +72,7 @@ function feedText(event: FeedEvent): string {
       variant="ghost"
       color="neutral"
       class="self-center"
-      @click="load(true)"
+      @click="loadMore"
     />
   </div>
 </template>

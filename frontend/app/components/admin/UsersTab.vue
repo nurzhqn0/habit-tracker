@@ -3,8 +3,8 @@ import type { AdminUser } from "~~/shared/types/admin";
 import { listAdminUsers } from "~/services/api/admin";
 
 const toast = useToast();
-const users = ref<AdminUser[]>([]);
-const loading = ref(true);
+const { data, loading, refresh } = useCached("admin/users", listAdminUsers);
+const users = computed<AdminUser[]>(() => data.value ?? []);
 const search = ref("");
 
 const filtered = computed(() => {
@@ -17,15 +17,9 @@ const filtered = computed(() => {
   );
 });
 
-onMounted(async () => {
-  try {
-    users.value = await listAdminUsers();
-  } catch {
-    toast.add({ title: "Could not load users", color: "error" });
-  } finally {
-    loading.value = false;
-  }
-});
+onMounted(() =>
+  refresh().catch(() => toast.add({ title: "Could not load users", color: "error" })),
+);
 </script>
 
 <template>

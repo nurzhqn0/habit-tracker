@@ -2,8 +2,6 @@
 import draggable from "vuedraggable";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { Habit, HabitOverviewItem } from "~~/shared/types/habits";
-import { apiFetch } from "~/services/api/client";
-import type { Preferences } from "~~/shared/types/api";
 import {
   lastNDateKeys,
   todayKey,
@@ -19,7 +17,7 @@ const auth = useAuthStore();
 const store = useHabitsStore();
 const toast = useToast();
 
-const prefs = ref<Preferences | null>(null);
+const { prefs, load: loadPrefs } = usePreferences();
 const period = ref<"week" | "month">("week");
 const periodItems = [
   { label: "Week", value: "week" },
@@ -50,10 +48,12 @@ async function load() {
 }
 
 async function fetchAppData() {
-  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(() => null);
-  await load().catch(() =>
-    toast.add({ title: "Could not load habits", color: "error" }),
-  );
+  await Promise.all([
+    loadPrefs(),
+    load().catch(() =>
+      toast.add({ title: "Could not load habits", color: "error" }),
+    ),
+  ]);
 }
 
 onMounted(() => {

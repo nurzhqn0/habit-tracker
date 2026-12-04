@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { AdminRoomDetail } from "~~/shared/types/admin";
 import { getAdminRoom } from "~/services/api/admin";
 import { paletteColor } from "~/composables/usePalette";
 
@@ -10,22 +9,21 @@ const router = useRouter();
 const toast = useToast();
 const roomId = Number(route.params.roomId);
 
-const detail = ref<AdminRoomDetail | null>(null);
-const loading = ref(true);
+const {
+  data: detail,
+  loading,
+  refresh,
+} = useCached(`admin/rooms/${roomId}`, () => getAdminRoom(roomId));
 
 const title = computed(() => detail.value?.room.name ?? "Room");
 useHead({ title });
 
-onMounted(async () => {
-  try {
-    detail.value = await getAdminRoom(roomId);
-  } catch {
+onMounted(() =>
+  refresh().catch(() => {
     toast.add({ title: "Could not load room", color: "error" });
     router.replace("/app/admin");
-    return;
-  }
-  loading.value = false;
-});
+  }),
+);
 </script>
 
 <template>

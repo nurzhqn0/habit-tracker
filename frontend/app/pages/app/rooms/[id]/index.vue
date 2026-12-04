@@ -65,7 +65,9 @@ const settingsOpen = ref(false);
 const deleteRoomOpen = ref(false);
 const leaveRoomOpen = ref(false);
 
-onMounted(async () => {
+// Before the first render, so a cached room paints at once and a different
+// room's data never flashes.
+onBeforeMount(async () => {
   try {
     await store.load(roomId);
   } catch {

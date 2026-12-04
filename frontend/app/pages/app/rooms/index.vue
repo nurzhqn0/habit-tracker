@@ -7,8 +7,12 @@ useHead({ title: "Rooms" });
 
 const toast = useToast();
 const view = useRoomViewStore();
-const rooms = ref<Room[]>([]);
-const loading = ref(true);
+const {
+  data,
+  loading,
+  refresh: load,
+} = useCached(ROOMS_KEY, () => apiFetch<Room[]>("/rooms"));
+const rooms = computed(() => data.value ?? []);
 
 function openRoom(room: Room) {
   view.viewedRoom = room;
@@ -21,15 +25,6 @@ const newRoom = reactive({ name: "", description: "" });
 const joinCode = ref("");
 const busy = ref(false);
 
-async function load() {
-  loading.value = true;
-  try {
-    rooms.value = await apiFetch<Room[]>("/rooms");
-  } finally {
-    loading.value = false;
-  }
-}
-
 onMounted(load);
 
 async function createRoom() {
@@ -40,6 +35,7 @@ async function createRoom() {
       method: "POST",
       body: { ...newRoom },
     });
+    data.value = [...rooms.value, room];
     createOpen.value = false;
     newRoom.name = "";
     newRoom.description = "";
@@ -59,6 +55,7 @@ async function joinRoom() {
       method: "POST",
       body: { code: joinCode.value.trim() },
     });
+    if (!rooms.value.some((r) => r.id === room.id)) data.value = [...rooms.value, room];
     joinOpen.value = false;
     joinCode.value = "";
     openRoom(room);

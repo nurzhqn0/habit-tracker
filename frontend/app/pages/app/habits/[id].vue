@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Habit } from "~~/shared/types/habits";
+import type { Habit, EntryChange } from "~~/shared/types/habits";
 import { apiFetch } from "~/services/api/client";
 import { paletteColor } from "~/composables/usePalette";
 
@@ -11,22 +11,23 @@ const toast = useToast();
 const store = useHabitsStore();
 const habitId = Number(route.params.id);
 
-const habit = ref<Habit | null>(null);
-const overview = ref<any>(null);
-const scorePoints = ref<{ date: string; value: number }[]>([]);
-const heatmap = ref<any>(null);
-const bars = ref<{ date: string; value: number }[]>([]);
-const weekdays = ref<{ weekday: number; value: number }[]>([]);
-const frequencyMonths = ref<{ month: string; weekdays: number[] }[]>([]);
-const streaks = ref<{ start: string; end: string; length: number }[]>([]);
-const targetRows = ref<{ period: string; actual: number; target: number }[]>(
-  [],
-);
-const notes = ref<{ date: string; value: number; notes: string }[]>([]);
-
-const scoreBucket = ref<"day" | "week" | "month" | "quarter" | "year">("day");
-const barBucket = ref<"week" | "month" | "quarter" | "year">("week");
-const loading = ref(true);
+const {
+  data,
+  loading,
+  refresh,
+  habit,
+  overview,
+  heatmap,
+  weekdays,
+  frequencyMonths,
+  streaks,
+  notes,
+  scorePoints,
+  bars,
+  targetRows,
+  scoreBucket,
+  barBucket,
+} = useHabitStats(`/habits/${habitId}`);
 const editOpen = ref(false);
 
 const color = computed(() => paletteColor(habit.value?.color ?? 8));
@@ -49,53 +50,26 @@ const frequencyLabel = computed(() => {
   return `${num} times per ${den} days`;
 });
 
-async function loadScores() {
-  scorePoints.value = await apiFetch(`/habits/${habitId}/stats/scores`, {
-    query: { bucket: scoreBucket.value },
-  });
-}
-
-async function loadBars() {
-  bars.value = await apiFetch(`/habits/${habitId}/stats/bar`, {
-    query: { bucket: barBucket.value },
-  });
-}
-
-async function loadAll(silent = false) {
-  if (!silent) loading.value = true;
+async function loadAll() {
   try {
-    habit.value = await apiFetch<Habit>(`/habits/${habitId}`);
-    [
-      overview.value,
-      heatmap.value,
-      weekdays.value,
-      frequencyMonths.value,
-      streaks.value,
-      notes.value,
-    ] = await Promise.all([
-      apiFetch(`/habits/${habitId}/stats/overview`),
-      apiFetch(`/habits/${habitId}/stats/history`),
-      apiFetch(`/habits/${habitId}/stats/weekdays`),
-      apiFetch(`/habits/${habitId}/stats/frequency`),
-      apiFetch(`/habits/${habitId}/stats/streaks`),
-      apiFetch(`/habits/${habitId}/stats/notes`),
-      loadScores(),
-      loadBars(),
-    ]);
-    if (habit.value?.type === 1) {
-      targetRows.value = await apiFetch(`/habits/${habitId}/stats/target`);
-    }
+    await refresh();
   } catch {
     toast.add({ title: "Could not load habit", color: "error" });
     router.replace("/app");
-  } finally {
-    loading.value = false;
   }
 }
 
 onMounted(loadAll);
-watch(scoreBucket, loadScores);
-watch(barBucket, loadBars);
+
+function onSaved(saved?: Habit) {
+  if (saved && data.value) Object.assign(data.value.habit, saved);
+  loadAll();
+}
+
+function applyChange(change: EntryChange) {
+  if (data.value) Object.assign(data.value.heatmap.entries, change.entries);
+  store._applyChange(habitId, change);
+}
 
 const valueDate = ref<string | null>(null);
 const valueInput = ref("");
@@ -110,10 +84,12 @@ async function onPickDay(date: string) {
     return;
   }
   try {
-    await apiFetch(`/habits/${habitId}/entries/${date}/toggle`, {
-      method: "POST",
-    });
-    await loadAll(true);
+    applyChange(
+      await apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}/toggle`, {
+        method: "POST",
+      }),
+    );
+    await refresh();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
@@ -125,11 +101,13 @@ async function saveValue() {
   if (!date || !Number.isFinite(parsed) || parsed < 0) return;
   valueDate.value = null;
   try {
-    await apiFetch(`/habits/${habitId}/entries/${date}`, {
-      method: "PUT",
-      body: { value: Math.round(parsed * 1000) },
-    });
-    await loadAll(true);
+    applyChange(
+      await apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}`, {
+        method: "PUT",
+        body: { value: Math.round(parsed * 1000) },
+      }),
+    );
+    await refresh();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
@@ -354,7 +332,7 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
       <HabitFormModal
         v-model:open="editOpen"
         :habit="habit ?? undefined"
-        @saved="loadAll"
+        @saved="onSaved"
       />
 
       <UModal
