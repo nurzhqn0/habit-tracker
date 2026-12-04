@@ -5,7 +5,14 @@ from sqlalchemy import delete, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.db.tables import FriendRequestNoticeRow, FriendRequestRow, FriendshipRow, UserRow
+from app.infrastructure.db.tables import (
+    FriendRequestNoticeRow,
+    FriendRequestRow,
+    FriendshipRow,
+    HabitRow,
+    HabitShareRow,
+    UserRow,
+)
 
 
 def generate_friend_code() -> str:
@@ -53,11 +60,14 @@ class FriendRepo:
 
     async def _insert_friendship(self, a: int, b: int) -> None:
         low, high = _pair(a, b)
-        await self.session.execute(
+        result = await self.session.execute(
             insert(FriendshipRow)
             .values(user_low_id=low, user_high_id=high)
             .on_conflict_do_nothing(index_elements=["user_low_id", "user_high_id"])
         )
+        if result.rowcount == 1:
+            await self._delete_shares(a, b)
+            await self._delete_shares(b, a)
 
     async def _clear_requests(self, a: int, b: int) -> None:
         await self.session.execute(
@@ -95,7 +105,15 @@ class FriendRepo:
         friendship = await self.get(a, b)
         if friendship is not None:
             await self.session.delete(friendship)
+            await self._delete_shares(a, b)
+            await self._delete_shares(b, a)
             await self.session.commit()
+
+    async def _delete_shares(self, owner_id: int, viewer_id: int) -> None:
+        owned = select(HabitRow.id).where(HabitRow.user_id == owner_id)
+        await self.session.execute(
+            delete(HabitShareRow).where(HabitShareRow.user_id == viewer_id, HabitShareRow.habit_id.in_(owned))
+        )
 
     async def friends_of(self, user_id: int) -> list[tuple[UserRow, FriendshipRow]]:
         query = (

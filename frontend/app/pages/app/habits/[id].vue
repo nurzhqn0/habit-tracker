@@ -147,6 +147,7 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
             color="neutral"
             variant="ghost"
             label="Edit"
+            :disabled="!habit"
             @click="
               () => {
                 editOpen = true;

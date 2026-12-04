@@ -127,6 +127,8 @@ async def test_friend_profile_and_non_friend_404(client):
         "username": "alice7060",
         "photo_url": f"/api/v1/avatars/{a_id}",
         "friend_count": 2,
+        "summary": None,
+        "shared_habits": [],
     }
 
     assert (await client.get(f"/friends/{c_id}", headers=b)).status_code == 404

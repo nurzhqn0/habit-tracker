@@ -26,12 +26,30 @@ class FriendInviteCardOut(BaseModel):
     already_friends: bool
 
 
+class SharedHabitOut(BaseModel):
+    id: int
+    name: str
+    color: int
+    score: float
+    streak: int
+    last7: list[int]
+    last7_done: list[bool]
+
+
+class FriendSummaryOut(BaseModel):
+    habits: int
+    best_streak: int
+    today_percent: int
+
+
 class FriendProfileOut(BaseModel):
     id: int
     first_name: str
     username: str | None
     photo_url: str
     friend_count: int
+    summary: FriendSummaryOut | None
+    shared_habits: list[SharedHabitOut]
 
 
 class FriendRequestIn(BaseModel):
