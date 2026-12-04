@@ -3,7 +3,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from app.infrastructure.db.tables import HabitShareRow
+from app.infrastructure.db.tables import HabitRow, HabitShareRow
+from app.infrastructure.repositories.friend_repo import FriendRepo
+from app.infrastructure.repositories.share_repo import HabitShareRepo
 from app.tests.integration.test_friends import befriend, make_users
 
 
@@ -199,10 +201,11 @@ async def test_shared_habit_rows_follow_the_owners_manual_order(client):
 
     assert shared_names(body) == ["Third", "First", "Second"]
     row = body["shared_habits"][2]
-    assert set(row) == {"id", "name", "color", "score", "streak", "last7"}
+    assert set(row) == {"id", "name", "color", "score", "streak", "last7", "last7_done"}
     assert row["id"] == second
     assert row["streak"] == 1 and row["score"] > 0
     assert row["last7"] == [-1, -1, -1, -1, -1, -1, 2]
+    assert row["last7_done"] == [False] * 6 + [True]
     assert body["shared_habits"][1]["color"] == 3
 
 
@@ -260,3 +263,89 @@ async def test_sharing_requires_auth(client):
     assert (await client.get("/habits/1/sharing")).status_code == 401
     body = {"all_friends": True, "friend_ids": []}
     assert (await client.put("/habits/1/sharing", json=body)).status_code == 401
+
+
+async def test_last7_done_follows_the_same_rule_as_today_percent(client):
+    [(a, a_id), (b, _)] = await make_users(client, 8110, 8111)
+    await befriend(client, a, b)
+    today = datetime.now(UTC).date().isoformat()
+    at_least = await make_habit(client, a, "Read", type=1, target_type=0, target_value=10.0)
+    at_most = await make_habit(client, a, "Coffee", type=1, target_type=1, target_value=2.0)
+    missed = await make_habit(client, a, "Run", type=1, target_type=0, target_value=10.0)
+    yes_no = await make_habit(client, a, "Meditate")
+    for habit in (at_least, at_most, missed, yes_no):
+        await share(client, a, habit, all_friends=True)
+    await check_in(client, a, at_least, today, 10000)
+    await check_in(client, a, at_most, today, 0)
+    await check_in(client, a, missed, today, 2)
+    await check_in(client, a, yes_no, today, 2)
+
+    body = await profile(client, b, a_id)
+
+    done_today = {h["name"]: h["last7_done"][-1] for h in body["shared_habits"]}
+    assert done_today == {"Read": True, "Coffee": True, "Run": False, "Meditate": True}
+    assert all(len(h["last7_done"]) == 7 and not any(h["last7_done"][:-1]) for h in body["shared_habits"])
+    assert body["summary"]["today_percent"] == 75
+
+
+async def test_sharing_after_the_friendship_ended_inserts_nothing(client):
+    [(a, a_id), (b, b_id)] = await make_users(client, 8120, 8121)
+    await befriend(client, a, b)
+    habit = await make_habit(client, a)
+    assert (await client.delete(f"/friends/{a_id}", headers=b)).status_code == 204
+
+    async with client.session_factory() as session:
+        row = await session.get(HabitRow, habit)
+        await HabitShareRepo(session).replace(row, False, {b_id})
+
+    assert await share_rows(client) == 0
+
+
+async def test_a_new_friendship_starts_with_nothing_shared(client):
+    [(a, a_id), (b, b_id)] = await make_users(client, 8130, 8131)
+    habit = await make_habit(client, a)
+    async with client.session_factory() as session:
+        session.add(HabitShareRow(habit_id=habit, user_id=b_id))
+        await session.commit()
+
+    await befriend(client, a, b)
+
+    assert await share_rows(client) == 0
+    assert (await profile(client, b, a_id))["shared_habits"] == []
+
+
+async def test_a_new_friendship_by_request_starts_with_nothing_shared(client):
+    [(a, a_id), (b, b_id)] = await make_users(client, 8140, 8141)
+    habit = await make_habit(client, a)
+    async with client.session_factory() as session:
+        session.add(HabitShareRow(habit_id=habit, user_id=b_id))
+        await session.commit()
+
+    async with client.session_factory() as session:
+        repo = FriendRepo(session)
+        assert await repo.create_request(a_id, b_id, 10)
+        request = await repo.find_request(a_id, b_id)
+        assert await repo.accept_request(request.id, b_id) is not None
+
+    assert await share_rows(client) == 0
+
+
+async def test_accepting_an_existing_friendship_keeps_shares(client):
+    [(a, _), (b, b_id)] = await make_users(client, 8150, 8151)
+    await befriend(client, a, b)
+    habit = await make_habit(client, a)
+    await share(client, a, habit, friend_ids=[b_id])
+
+    await befriend(client, a, b)
+
+    assert await share_rows(client) == 1
+
+
+async def test_get_sharing_lists_only_current_friends(client):
+    [(a, _), (b, b_id)] = await make_users(client, 8160, 8161)
+    habit = await make_habit(client, a)
+    async with client.session_factory() as session:
+        session.add(HabitShareRow(habit_id=habit, user_id=b_id))
+        await session.commit()
+
+    assert (await client.get(f"/habits/{habit}/sharing", headers=a)).json()["friend_ids"] == []

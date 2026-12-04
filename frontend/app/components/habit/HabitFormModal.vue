@@ -60,7 +60,12 @@ const shareAll = ref(false);
 const shareIds = ref<number[]>([]);
 const sharingLoaded = ref(false);
 
+let sharingLoad = 0;
+
 async function loadSharing(habitId: number) {
+  const load = ++sharingLoad;
+  const session = cache.session();
+  const current = () => load === sharingLoad && cache.session() === session;
   sharingLoaded.value = false;
   friends.value = cache.get<Friend[]>(FRIENDS_KEY) ?? [];
   try {
@@ -68,12 +73,13 @@ async function loadSharing(habitId: number) {
       cache.revalidate(FRIENDS_KEY, () => apiFetch<Friend[]>("/friends")),
       apiFetch<HabitSharing>(`/habits/${habitId}/sharing`),
     ]);
+    if (!current()) return;
     friends.value = list;
     shareAll.value = sharing.all_friends;
     shareIds.value = sharing.friend_ids;
     sharingLoaded.value = true;
   } catch {
-    toast.add({ title: "Could not load sharing", color: "error" });
+    if (current()) toast.add({ title: "Could not load sharing", color: "error" });
   }
 }
 
@@ -84,6 +90,7 @@ function toggleFriend(friendId: number, checked: boolean) {
 }
 
 watch(open, (isOpen) => {
+  sharingLoad++;
   if (!isOpen) return;
   if (props.habit) {
     Object.assign(form, {
@@ -151,6 +158,7 @@ async function submit() {
   }
 
   saving.value = true;
+  const session = cache.session();
   try {
     let saved: Habit | undefined;
     if (isEdit.value && props.habit) {
@@ -174,6 +182,7 @@ async function submit() {
     } else {
       await store.createHabit({ ...form });
     }
+    if (cache.session() !== session) return;
     open.value = false;
     emit("saved", saved);
   } catch {
@@ -278,7 +287,7 @@ async function submit() {
 
         <UFormField v-if="isEdit && sharingLoaded" label="Share with" hint="friends see it read-only">
           <div class="flex flex-col gap-3" data-testid="share-section">
-            <USwitch v-model="shareAll" label="All friends" />
+            <USwitch v-model="shareAll" label="All friends" aria-label="All friends" />
             <template v-if="!shareAll">
               <p v-if="friends.length === 0" class="text-sm text-muted">
                 No friends yet. Add friends from your profile to share habits.
@@ -288,6 +297,7 @@ async function submit() {
                   <UCheckbox
                     :model-value="shareIds.includes(friend.id)"
                     :label="friend.first_name"
+                    :aria-label="friend.first_name"
                     @update:model-value="toggleFriend(friend.id, $event === true)"
                   />
                 </li>

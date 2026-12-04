@@ -22,7 +22,7 @@ class SharedHabit:
     score: float
     streak: int
     last7: list[int]
-    done_today: bool
+    last7_done: list[bool]
 
 
 @dataclass
@@ -34,7 +34,7 @@ class SharedSummary:
 
 async def get_sharing(session: AsyncSession, user_id: int, habit_id: int) -> tuple[bool, list[int]]:
     habit = await HabitRepo(session).get_owned(habit_id, user_id)
-    return habit.share_all_friends, await HabitShareRepo(session).friend_ids(habit_id)
+    return habit.share_all_friends, await HabitShareRepo(session).friend_ids(habit)
 
 
 async def set_sharing(
@@ -45,8 +45,9 @@ async def set_sharing(
     current_friends = {friend.id for friend, _ in await FriendRepo(session).friends_of(user_id)}
     if not wanted <= current_friends:
         raise ValidationError("friend_ids must all be your friends")
-    await HabitShareRepo(session).replace(habit, all_friends, wanted)
-    return habit.share_all_friends, sorted(wanted)
+    repo = HabitShareRepo(session)
+    await repo.replace(habit, all_friends, wanted)
+    return habit.share_all_friends, await repo.friend_ids(habit)
 
 
 def _done(habit: HabitRow, value: int) -> bool:
@@ -72,18 +73,19 @@ async def shared_with_viewer(
         habit = habit_math.to_domain(row)
         computed = habit_math.computed_entries_for(habit, entries_by_habit[row.id])
         last7 = [computed[day].value if day in computed else UNKNOWN for day in days]
+        last7_done = [_done(row, value) for value in last7]
         items.append(
             SharedHabit(
                 habit=row,
                 score=habit_math.score_on(habit, computed, today),
                 streak=habit_math.current_streak(habit, computed, today),
                 last7=last7,
-                done_today=_done(row, last7[-1]),
+                last7_done=last7_done,
             )
         )
     summary = SharedSummary(
         habits=len(items),
         best_streak=max(item.streak for item in items),
-        today_percent=round(100 * sum(item.done_today for item in items) / len(items)),
+        today_percent=round(100 * sum(item.last7_done[-1] for item in items) / len(items)),
     )
     return summary, items

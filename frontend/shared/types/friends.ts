@@ -27,6 +27,7 @@ export interface SharedHabit {
   score: number;
   streak: number;
   last7: number[];
+  last7_done: boolean[];
 }
 
 export interface FriendSummary {

@@ -33,6 +33,7 @@ class SharedHabitOut(BaseModel):
     score: float
     streak: int
     last7: list[int]
+    last7_done: list[bool]
 
 
 class FriendSummaryOut(BaseModel):

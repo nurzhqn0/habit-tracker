@@ -149,6 +149,7 @@ async def friend_profile(user_id: int, user: CurrentUserDep, session: SessionDep
             SharedHabitOut(
                 id=item.habit.id, name=item.habit.name, color=item.habit.color,
                 score=item.score, streak=item.streak, last7=item.last7,
+                last7_done=item.last7_done,
             )
             for item in items
         ],

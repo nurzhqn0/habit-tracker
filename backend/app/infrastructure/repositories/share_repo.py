@@ -1,21 +1,41 @@
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, exists, literal, or_, select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.db.tables import HabitRow, HabitShareRow
+from app.infrastructure.db.tables import FriendshipRow, HabitRow, HabitShareRow, UserRow
+
+
+def _friends_with(owner_id: int, friend_id):
+    return exists().where(
+        or_(
+            (FriendshipRow.user_low_id == owner_id) & (FriendshipRow.user_high_id == friend_id),
+            (FriendshipRow.user_high_id == owner_id) & (FriendshipRow.user_low_id == friend_id),
+        )
+    )
 
 
 class HabitShareRepo:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def friend_ids(self, habit_id: int) -> list[int]:
-        query = select(HabitShareRow.user_id).where(HabitShareRow.habit_id == habit_id).order_by(HabitShareRow.user_id)
+    async def friend_ids(self, habit: HabitRow) -> list[int]:
+        query = (
+            select(HabitShareRow.user_id)
+            .where(HabitShareRow.habit_id == habit.id, _friends_with(habit.user_id, HabitShareRow.user_id))
+            .order_by(HabitShareRow.user_id)
+        )
         return list((await self.session.execute(query)).scalars())
 
     async def replace(self, habit: HabitRow, all_friends: bool, friend_ids: set[int]) -> None:
         habit.share_all_friends = all_friends
         await self.session.execute(delete(HabitShareRow).where(HabitShareRow.habit_id == habit.id))
-        self.session.add_all(HabitShareRow(habit_id=habit.id, user_id=friend_id) for friend_id in friend_ids)
+        if friend_ids:
+            current_friends = select(literal(habit.id), UserRow.id).where(
+                UserRow.id.in_(friend_ids), _friends_with(habit.user_id, UserRow.id)
+            )
+            await self.session.execute(
+                insert(HabitShareRow).from_select(["habit_id", "user_id"], current_friends)
+            )
         await self.session.commit()
 
     async def visible_to(self, owner_id: int, viewer_id: int) -> list[HabitRow]:

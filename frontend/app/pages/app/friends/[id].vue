@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Friend, FriendProfile } from "~~/shared/types/friends";
-import { YES_AUTO, YES_MANUAL } from "~~/shared/types/habits";
 import { paletteColor } from "~/composables/usePalette";
 import { apiFetch, statusOf } from "~/services/api/client";
 
@@ -18,13 +17,12 @@ const { data: profile, loading, refresh } = useCached(friendKey(friendId), () =>
 
 useHead({ title: computed(() => profile.value?.first_name ?? "Friend") });
 
-onMounted(() =>
+onMounted(() => {
+  const session = cache.session();
   refresh().catch((error) => {
-    if (statusOf(error) === 404) missing.value = true;
-  }),
-);
-
-const dayDone = (value: number) => value === YES_AUTO || value === YES_MANUAL;
+    if (cache.session() === session && statusOf(error) === 404) missing.value = true;
+  });
+});
 
 const removeOpen = ref(false);
 const busy = ref(false);
@@ -160,10 +158,10 @@ async function remove() {
               </div>
               <div class="flex shrink-0 gap-1" aria-hidden="true">
                 <span
-                  v-for="(value, index) in habit.last7"
+                  v-for="(done, index) in habit.last7_done"
                   :key="index"
                   class="size-3 rounded-full bg-accented"
-                  :style="dayDone(value) ? { backgroundColor: paletteColor(habit.color) } : undefined"
+                  :style="done ? { backgroundColor: paletteColor(habit.color) } : undefined"
                 />
               </div>
             </li>

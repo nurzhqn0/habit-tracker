@@ -60,11 +60,14 @@ class FriendRepo:
 
     async def _insert_friendship(self, a: int, b: int) -> None:
         low, high = _pair(a, b)
-        await self.session.execute(
+        result = await self.session.execute(
             insert(FriendshipRow)
             .values(user_low_id=low, user_high_id=high)
             .on_conflict_do_nothing(index_elements=["user_low_id", "user_high_id"])
         )
+        if result.rowcount == 1:
+            await self._delete_shares(a, b)
+            await self._delete_shares(b, a)
 
     async def _clear_requests(self, a: int, b: int) -> None:
         await self.session.execute(
