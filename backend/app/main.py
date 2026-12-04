@@ -66,7 +66,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "commit": settings.git_sha}
 
     register_error_handlers(app)
     app.include_router(auth.router, prefix="/api/v1")

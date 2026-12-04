@@ -15,7 +15,10 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-}
     environment:
       ENVIRONMENT: production
       DATABASE_URL: sqlite+aiosqlite:////srv/app/data/habitflow.db
@@ -61,6 +64,13 @@ services:
       NUXT_PUBLIC_BOT_USERNAME: ${BOT_USERNAME:-}
       NUXT_PUBLIC_TG_CLIENT_ID: ${TG_CLIENT_ID:-}
       NUXT_PUBLIC_ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+    # The deploy waits on this before it lets a full up touch nginx. The image has no curl.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000', {redirect: 'manual'}).then(r => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
 volumes:

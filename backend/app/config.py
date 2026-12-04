@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     frontend_origin: str = "http://localhost:3000"
     test_mode: bool = False
+    git_sha: str = ""
 
     admin_username: str = ""  # Telegram username of the platform admin, without @
 

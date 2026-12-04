@@ -20,6 +20,10 @@ USER habitflow
 
 ENV PATH="/opt/venv/bin:$PATH"
 
+# Last, so a new commit does not invalidate the layers above.
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
+
 EXPOSE 8000
 # API by default; the bot service overrides the command.
 # --proxy-headers: trust X-Forwarded-For from nginx so rate limiting sees real client IPs.
