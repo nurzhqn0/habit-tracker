@@ -62,7 +62,7 @@ test("login → create habit → toggle days → charts → room → leaderboard
   await expect(page.getByText("No friends yet")).toBeVisible();
   await page.getByLabel("Friend username").fill("nobody_here");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.getByText("@nobody_here is not on HabitFlow yet")).toBeVisible();
+  await expect(page.getByText("@nobody_here is not on HabitFlow yet", { exact: true })).toBeVisible();
 });
 
 test("habit edit form: share with all friends saves and reloads", async ({ page }) => {

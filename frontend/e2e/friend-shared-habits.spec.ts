@@ -59,3 +59,20 @@ test("share controls are named for what they do", async ({ page }) => {
   await expect(page.getByRole("switch", { name: "All friends" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Bob" })).toBeVisible();
 });
+
+test("edit clicked before the habit has loaded still opens the share controls", async ({ page }) => {
+  await mockGet(page, /\/api\/v1\/friends$/, [BOB]);
+  await login(page);
+
+  await page.getByRole("button", { name: "New habit" }).click();
+  await page.getByPlaceholder("e.g. Meditate").fill("Slow habit");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.route(/\/api\/v1\/habits\/\d+$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.getByText("Slow habit", { exact: true }).click();
+  await page.waitForURL("**/app/habits/**");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("switch", { name: "All friends" })).toBeVisible();
+});
