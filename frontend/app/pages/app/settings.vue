@@ -7,6 +7,7 @@ useHead({ title: "Settings" });
 
 const toast = useToast();
 const auth = useAuthStore();
+const isAdmin = useIsAdmin();
 const colorMode = useColorMode();
 const { sendToTelegram, sending } = useDownload();
 const { botUsername } = useRuntimeConfig().public;
@@ -78,6 +79,14 @@ const botLink = computed(() => (botUsername ? `https://t.me/${botUsername}?start
 
     <template #body>
       <div v-if="prefs" class="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <UCard v-if="isAdmin" class="lg:hidden">
+          <NuxtLink to="/app/admin" class="flex items-center gap-3">
+            <UIcon name="i-lucide-shield" class="size-5 text-primary" />
+            <span class="flex-1 font-semibold text-highlighted">Admin panel</span>
+            <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" />
+          </NuxtLink>
+        </UCard>
+
         <UCard>
           <template #header>
             <p class="font-semibold text-highlighted">Appearance & tracking</p>
