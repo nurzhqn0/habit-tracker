@@ -81,6 +81,14 @@ export const useAuthStore = defineStore("auth", {
       this.ready = true;
     },
 
+    /** Re-reads the signed-in user, ignoring an answer that lands after a logout or user switch. */
+    async refreshUser() {
+      const cache = useCacheStore();
+      const session = cache.session();
+      const user = await apiFetch<User>("/me");
+      if (cache.session() === session) this._setUser(user);
+    },
+
     async logout() {
       const { access, refresh } = useAuthTokens();
       if (refresh.value) {

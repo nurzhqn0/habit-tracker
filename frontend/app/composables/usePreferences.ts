@@ -15,12 +15,13 @@ export function usePreferences() {
   async function save(patch: Partial<Preferences>) {
     const previous = prefs.value;
     if (previous) cache.set(KEY, { ...previous, ...patch });
+    const untouched = cache.mark(KEY);
     try {
       const saved = await apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: patch });
-      cache.set(KEY, saved);
+      if (untouched()) cache.set(KEY, saved);
       return saved;
     } catch (error) {
-      if (previous) cache.set(KEY, previous);
+      if (previous && untouched()) cache.set(KEY, previous);
       throw error;
     }
   }

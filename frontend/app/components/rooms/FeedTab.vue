@@ -17,10 +17,16 @@ const feed = computed<FeedEvent[]>(() => data.value?.events ?? []);
 const done = computed(() => data.value?.done ?? false);
 
 async function loadMore() {
-  if (!data.value || data.value.done) return;
-  const cursor = data.value.events.at(-1)?.id;
-  const events = await getFeed(store.roomId, { limit: PAGE, ...(cursor ? { cursor } : {}) });
-  data.value = { events: [...data.value.events, ...events], done: events.length < PAGE };
+  const current = data.value;
+  if (!current || current.done) return;
+  const roomId = store.roomId;
+  const key = `room/${roomId}/feed`;
+  const cache = useCacheStore();
+  const untouched = cache.mark(key);
+  const cursor = current.events.at(-1)?.id;
+  const events = await getFeed(roomId, { limit: PAGE, ...(cursor ? { cursor } : {}) });
+  if (!untouched()) return;
+  cache.set(key, { events: [...current.events, ...events], done: events.length < PAGE });
 }
 
 onMounted(refresh);

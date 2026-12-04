@@ -15,6 +15,7 @@ const {
   data,
   loading,
   refresh,
+  touch,
   habit,
   overview,
   heatmap,
@@ -63,11 +64,13 @@ onMounted(loadAll);
 
 function onSaved(saved?: Habit) {
   if (saved && data.value) Object.assign(data.value.habit, saved);
+  touch();
   loadAll();
 }
 
 function applyChange(change: EntryChange) {
-  if (data.value) Object.assign(data.value.heatmap.entries, change.entries);
+  if (data.value) data.value.heatmap.entries = change.entries;
+  touch();
   store._applyChange(habitId, change);
 }
 
