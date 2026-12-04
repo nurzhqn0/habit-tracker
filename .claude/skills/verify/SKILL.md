@@ -37,7 +37,7 @@ const { chromium } = require("@playwright/test");
 
 ## Gotchas
 
-- **Backend "today" is user-timezone based (prefs default UTC)** and can lag the local date. Never compute "today" locally in scripts — read it from `GET /habits/{id}/stats/history` (`.today`) before clicking heatmap/grid cells; future cells are `disabled`.
+- **Backend "today" is user-timezone based (prefs default UTC)** and can lag the local date. Never compute "today" locally in scripts — read it from `GET /habits/{id}/stats/all` (`.history.today`) before clicking heatmap/grid cells; future cells are `disabled`.
 - Ports 8210/3210 also used by `npx playwright test` (reuseExistingServer: false) — kill yours first: `lsof -ti:8210,3210 | xargs kill`.
 - Existing e2e smoke: `cd frontend && npx playwright test` (self-hosts both servers, wipe `backend/data/e2e.db` first for deterministic runs).
 - Avatar 404 warnings in server logs are normal without a real bot token.

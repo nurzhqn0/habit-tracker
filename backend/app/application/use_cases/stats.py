@@ -1,4 +1,4 @@
-"""Stats use cases — one function per detail-screen chart card."""
+"""Stats use case — every detail-screen chart card, computed from one loaded context."""
 
 from dataclasses import dataclass
 from datetime import date as Date
@@ -15,6 +15,7 @@ from app.domain.services.statistics import (
     compute_weekday_frequency,
     count_skipped_days,
     grouped_sum,
+    truncate_date,
 )
 from app.domain.services.streak_engine import best_streaks
 from app.infrastructure.db.tables import RoomHabitRow
@@ -56,12 +57,7 @@ async def _context(
     )
 
 
-
-async def overview(
-    session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
-) -> dict:
-    ctx = await _context(session, user_id, habit_id, since)
-    scores = habit_math.scores_for(ctx.habit, ctx.computed, ctx.today)
+def _overview(ctx: StatsContext, scores: list) -> dict:
     by_date = {s.date: s.value for s in scores}
     today_score = by_date.get(ctx.today, scores[-1].value if scores else 0.0)
     month_ago = by_date.get(ctx.today - timedelta(days=30), 0.0)
@@ -88,23 +84,14 @@ _BUCKETS = {
 }
 
 
-async def scores_series(
-    session: AsyncSession,
-    user_id: int,
-    habit_id: int,
-    bucket: str,
-    from_date: Date | None,
-    since: Date | None = None,
+def _scores_series(
+    ctx: StatsContext, scores: list, bucket: str, from_date: Date | None
 ) -> list[dict]:
-    ctx = await _context(session, user_id, habit_id, since)
-    scores = habit_math.scores_for(ctx.habit, ctx.computed, ctx.today)
     if from_date:
         scores = [s for s in scores if s.date >= from_date]
     field = _BUCKETS[bucket]
     if field == TruncateField.DAY:
         return [{"date": s.date, "value": s.value} for s in scores]
-
-    from app.domain.services.statistics import truncate_date
 
     groups: dict[Date, list[float]] = {}
     for s in scores:
@@ -114,10 +101,7 @@ async def scores_series(
     ]
 
 
-async def history(
-    session: AsyncSession, user_id: int, habit_id: int, year: int | None, since: Date | None = None
-) -> dict:
-    ctx = await _context(session, user_id, habit_id, since)
+def _history(ctx: StatsContext, year: int | None) -> dict:
     entries = ctx.computed
     if year:
         entries = {d: e for d, e in entries.items() if d.year == year}
@@ -131,20 +115,14 @@ async def history(
     }
 
 
-async def bar(
-    session: AsyncSession, user_id: int, habit_id: int, bucket: str, since: Date | None = None
-) -> list[dict]:
-    ctx = await _context(session, user_id, habit_id, since)
+def _bar(ctx: StatsContext, bucket: str) -> list[dict]:
     entries = sorted(ctx.computed.values(), key=lambda e: e.date, reverse=True)
     sums = grouped_sum(entries, _BUCKETS[bucket], ctx.habit.is_numerical, ctx.first_weekday)
     return [{"date": e.date, "value": e.value} for e in reversed(sums)]
 
 
-async def weekdays(
-    session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
-) -> list[dict]:
+def _weekdays(ctx: StatsContext) -> list[dict]:
     """Totals per weekday Mon..Sun across all history."""
-    ctx = await _context(session, user_id, habit_id, since)
     totals = [0] * 7
     for e in ctx.computed.values():
         if ctx.habit.is_numerical:
@@ -155,11 +133,8 @@ async def weekdays(
     return [{"weekday": i, "value": totals[i]} for i in range(7)]
 
 
-async def frequency(
-    session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
-) -> list[dict]:
+def _frequency(ctx: StatsContext) -> list[dict]:
     """Per-month weekday totals for the frequency dot chart. Weekdays Sunday-first."""
-    ctx = await _context(session, user_id, habit_id, since)
     by_month = compute_weekday_frequency(list(ctx.computed.values()), ctx.habit.is_numerical)
     return [
         # uhabits layout is Saturday=0, Sunday=1 .. Friday=6; rotate to Sunday-first.
@@ -168,10 +143,7 @@ async def frequency(
     ]
 
 
-async def streaks(
-    session: AsyncSession, user_id: int, habit_id: int, limit: int, since: Date | None = None
-) -> list[dict]:
-    ctx = await _context(session, user_id, habit_id, since)
+def _streaks(ctx: StatsContext, limit: int) -> list[dict]:
     all_streaks = habit_math.streaks_for(ctx.habit, ctx.computed, ctx.today)
     return [
         {"start": s.start, "end": s.end, "length": s.length}
@@ -179,11 +151,8 @@ async def streaks(
     ]
 
 
-async def target(
-    session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
-) -> list[dict]:
+def _target(ctx: StatsContext) -> list[dict]:
     """Numerical target card: actual vs adjusted target for week/month/quarter/year."""
-    ctx = await _context(session, user_id, habit_id, since)
     habit = ctx.habit
     entries = sorted(ctx.computed.values(), key=lambda e: e.date, reverse=True)
     daily_target = habit.target_value / habit.frequency.denominator * habit.frequency.numerator
@@ -197,8 +166,6 @@ async def target(
     ):
         sums = grouped_sum(entries, field, is_numerical=True, first_weekday=ctx.first_weekday)
         skips = count_skipped_days(entries, field, first_weekday=ctx.first_weekday)
-        from app.domain.services.statistics import truncate_date
-
         period_start = truncate_date(ctx.today, field, ctx.first_weekday)
         actual = next((e.value / 1000 for e in sums if e.date == period_start), 0.0)
         skipped = next((e.value for e in skips if e.date == period_start), 0)
@@ -212,10 +179,7 @@ async def target(
     return result
 
 
-async def notes(
-    session: AsyncSession, user_id: int, habit_id: int, limit: int = 50, since: Date | None = None
-) -> list[dict]:
-    ctx = await _context(session, user_id, habit_id, since)
+def _notes(ctx: StatsContext, limit: int = 50) -> list[dict]:
     with_notes = sorted(
         (e for e in ctx.computed.values() if e.notes), key=lambda e: e.date, reverse=True
     )
@@ -223,3 +187,31 @@ async def notes(
         {"date": e.date, "value": e.value, "notes": e.notes, "skip": e.value == SKIP}
         for e in with_notes[:limit]
     ]
+
+
+async def bundle(
+    session: AsyncSession,
+    user_id: int,
+    habit_id: int,
+    *,
+    score_bucket: str,
+    score_from: Date | None,
+    year: int | None,
+    bar_bucket: str,
+    streaks_limit: int,
+    since: Date | None = None,
+) -> dict:
+    """Every stats card of one habit, from a single load of its habit, entries and prefs."""
+    ctx = await _context(session, user_id, habit_id, since)
+    scores = habit_math.scores_for(ctx.habit, ctx.computed, ctx.today)
+    return {
+        "overview": _overview(ctx, scores),
+        "scores": _scores_series(ctx, scores, score_bucket, score_from),
+        "history": _history(ctx, year),
+        "bar": _bar(ctx, bar_bucket),
+        "weekdays": _weekdays(ctx),
+        "frequency": _frequency(ctx),
+        "streaks": _streaks(ctx, streaks_limit),
+        "target": _target(ctx),
+        "notes": _notes(ctx),
+    }

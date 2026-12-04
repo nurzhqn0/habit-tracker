@@ -19,41 +19,47 @@ interface HabitStats {
   barBucket: BarBucket;
 }
 
+interface StatsBundle {
+  overview: HabitStats["overview"];
+  scores: HabitStats["scorePoints"];
+  history: HabitStats["heatmap"];
+  bar: HabitStats["bars"];
+  weekdays: HabitStats["weekdays"];
+  frequency: HabitStats["frequencyMonths"];
+  streaks: HabitStats["streaks"];
+  target: HabitStats["targetRows"];
+  notes: HabitStats["notes"];
+}
+
+async function fetchBundle(base: string, scoreBucket: ScoreBucket, barBucket: BarBucket) {
+  const bundle = await apiFetch<StatsBundle>(`${base}/stats/all`, {
+    query: { score_bucket: scoreBucket, bar_bucket: barBucket },
+  });
+  return {
+    overview: bundle.overview,
+    heatmap: bundle.history,
+    weekdays: bundle.weekdays,
+    frequencyMonths: bundle.frequency,
+    streaks: bundle.streaks,
+    notes: bundle.notes,
+    scorePoints: bundle.scores,
+    bars: bundle.bar,
+    targetRows: bundle.target,
+    scoreBucket,
+    barBucket,
+  };
+}
+
 async function fetchStats(
   base: string,
   scoreBucket: ScoreBucket,
   barBucket: BarBucket,
 ): Promise<HabitStats> {
-  const [habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes, scorePoints, bars] =
-    await Promise.all([
-      apiFetch<Habit>(base),
-      apiFetch<HabitStats["overview"]>(`${base}/stats/overview`),
-      apiFetch<HabitStats["heatmap"]>(`${base}/stats/history`),
-      apiFetch<HabitStats["weekdays"]>(`${base}/stats/weekdays`),
-      apiFetch<HabitStats["frequencyMonths"]>(`${base}/stats/frequency`),
-      apiFetch<HabitStats["streaks"]>(`${base}/stats/streaks`),
-      apiFetch<HabitStats["notes"]>(`${base}/stats/notes`),
-      apiFetch<HabitStats["scorePoints"]>(`${base}/stats/scores`, {
-        query: { bucket: scoreBucket },
-      }),
-      apiFetch<HabitStats["bars"]>(`${base}/stats/bar`, { query: { bucket: barBucket } }),
-    ]);
-  const targetRows =
-    habit.type === 1 ? await apiFetch<HabitStats["targetRows"]>(`${base}/stats/target`) : [];
-  return {
-    habit,
-    overview,
-    heatmap,
-    weekdays,
-    frequencyMonths,
-    streaks,
-    notes,
-    scorePoints,
-    bars,
-    targetRows,
-    scoreBucket,
-    barBucket,
-  };
+  const [habit, bundle] = await Promise.all([
+    apiFetch<Habit>(base),
+    fetchBundle(base, scoreBucket, barBucket),
+  ]);
+  return { habit, ...bundle };
 }
 
 /** Everything a habit detail page shows, cached by the habit's API path. */
@@ -67,21 +73,18 @@ export function useHabitStats(base: string) {
     fetchStats(base, scoreBucket.value, barBucket.value),
   );
 
-  watch(scoreBucket, async (bucket) => {
-    const scorePoints = await apiFetch<HabitStats["scorePoints"]>(`${base}/stats/scores`, {
-      query: { bucket },
-    });
-    if (data.value) Object.assign(data.value, { scorePoints, scoreBucket: bucket });
-  });
-  watch(barBucket, async (bucket) => {
-    const bars = await apiFetch<HabitStats["bars"]>(`${base}/stats/bar`, { query: { bucket } });
-    if (data.value) Object.assign(data.value, { bars, barBucket: bucket });
-  });
+  async function refreshStats() {
+    const stats = await fetchBundle(base, scoreBucket.value, barBucket.value);
+    if (data.value) Object.assign(data.value, stats);
+  }
+
+  watch([scoreBucket, barBucket], refreshStats);
 
   return {
     data,
     loading,
     refresh,
+    refreshStats,
     scoreBucket,
     barBucket,
     habit: computed(() => data.value?.habit ?? null),

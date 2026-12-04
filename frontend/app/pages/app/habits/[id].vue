@@ -15,6 +15,7 @@ const {
   data,
   loading,
   refresh,
+  refreshStats,
   habit,
   overview,
   heatmap,
@@ -89,7 +90,7 @@ async function onPickDay(date: string) {
         method: "POST",
       }),
     );
-    await refresh();
+    await refreshStats();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
@@ -107,7 +108,7 @@ async function saveValue() {
         body: { value: Math.round(parsed * 1000) },
       }),
     );
-    await refresh();
+    await refreshStats();
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
