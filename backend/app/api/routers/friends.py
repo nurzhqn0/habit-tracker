@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from app.api.deps import CurrentUserDep, SessionDep, SettingsDep
 from app.api.schemas.friends import (
@@ -6,9 +6,14 @@ from app.api.schemas.friends import (
     FriendInviteOut,
     FriendOut,
     FriendProfileOut,
+    FriendRequestIn,
+    FriendRequestOut,
+    FriendRequestResultOut,
+    FriendRequestsOut,
 )
+from app.application.use_cases import friend_requests as requests_uc
 from app.domain.errors import NotFoundError, ValidationError
-from app.infrastructure.db.tables import FriendshipRow, UserRow
+from app.infrastructure.db.tables import FriendRequestRow, FriendshipRow, UserRow
 from app.infrastructure.repositories.friend_repo import FriendRepo
 
 router = APIRouter(prefix="/friends", tags=["friends"])
@@ -73,6 +78,57 @@ async def accept_invite(code: str, user: CurrentUserDep, session: SessionDep) ->
     if owner.id == user.id:
         raise ValidationError("This is your own invite link")
     return _friend_out(owner, await repo.add(owner.id, user.id))
+
+
+def _request_out(user: UserRow, request: FriendRequestRow) -> FriendRequestOut:
+    return FriendRequestOut(
+        request_id=request.id, id=user.id, first_name=user.first_name, username=user.username,
+        photo_url=_avatar(user.id), created_at=request.created_at,
+    )
+
+
+@router.post("/requests", response_model=FriendRequestResultOut)
+async def send_request(
+    body: FriendRequestIn,
+    request: Request,
+    user: CurrentUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> FriendRequestResultOut:
+    link = f"https://t.me/{settings.bot_username}/habitflow?startapp=friends"
+    bot = getattr(request.app.state, "bot", None)
+    status, username = await requests_uc.send_request(session, bot, user, body.username, link)
+    return FriendRequestResultOut(status=status, username=username)
+
+
+@router.get("/requests", response_model=FriendRequestsOut)
+async def list_requests(user: CurrentUserDep, session: SessionDep) -> FriendRequestsOut:
+    repo = FriendRepo(session)
+    return FriendRequestsOut(
+        incoming=[_request_out(u, r) for u, r in await repo.requests_with_users(user.id, incoming=True)],
+        outgoing=[_request_out(u, r) for u, r in await repo.requests_with_users(user.id, incoming=False)],
+    )
+
+
+@router.post("/requests/{request_id}/accept", response_model=FriendOut)
+async def accept_request(request_id: int, user: CurrentUserDep, session: SessionDep) -> FriendOut:
+    friendship = await FriendRepo(session).accept_request(request_id, user.id)
+    if friendship is None:
+        raise NotFoundError("Friend request not found")
+    other_id = friendship.user_low_id if friendship.user_high_id == user.id else friendship.user_high_id
+    return _friend_out(await session.get(UserRow, other_id), friendship)
+
+
+@router.post("/requests/{request_id}/decline", status_code=204)
+async def decline_request(request_id: int, user: CurrentUserDep, session: SessionDep) -> None:
+    if not await FriendRepo(session).delete_request(request_id, user.id, as_recipient=True):
+        raise NotFoundError("Friend request not found")
+
+
+@router.delete("/requests/{request_id}", status_code=204)
+async def cancel_request(request_id: int, user: CurrentUserDep, session: SessionDep) -> None:
+    if not await FriendRepo(session).delete_request(request_id, user.id, as_recipient=False):
+        raise NotFoundError("Friend request not found")
 
 
 @router.get("/{user_id}", response_model=FriendProfileOut)

@@ -48,6 +48,26 @@ class FriendshipRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class FriendRequestRow(Base):
+    __tablename__ = "friend_requests"
+    __table_args__ = (UniqueConstraint("from_user_id", "to_user_id", name="uq_friend_requests_pair"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    from_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FriendRequestNoticeRow(Base):
+    __tablename__ = "friend_request_notices"
+    __table_args__ = (UniqueConstraint("from_user_id", "to_user_id", name="uq_friend_request_notices_pair"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    from_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    last_sent_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class UserPreferencesRow(Base):
     __tablename__ = "user_preferences"
 

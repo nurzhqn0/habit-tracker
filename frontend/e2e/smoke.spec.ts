@@ -60,4 +60,7 @@ test("login → create habit → toggle days → charts → room → leaderboard
   await page.waitForURL("**/app/profile");
   await expect(page.getByRole("button", { name: "Invite friend" })).toBeEnabled();
   await expect(page.getByText("No friends yet")).toBeVisible();
+  await page.getByLabel("Friend username").fill("nobody_here");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("@nobody_here is not on HabitFlow yet")).toBeVisible();
 });

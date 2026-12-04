@@ -27,3 +27,30 @@ export interface FriendProfile {
   photo_url: string;
   friend_count: number;
 }
+
+export type FriendRequestStatus =
+  | "sent"
+  | "not_registered"
+  | "self"
+  | "already_friends"
+  | "already_sent"
+  | "accepted";
+
+export interface FriendRequestResult {
+  status: FriendRequestStatus;
+  username: string;
+}
+
+export interface FriendRequest {
+  request_id: number;
+  id: number;
+  first_name: string;
+  username: string | null;
+  photo_url: string;
+  created_at: string;
+}
+
+export interface FriendRequests {
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
+}
