@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Preferences, User } from "~~/shared/types/api";
+import type { Preferences } from "~~/shared/types/api";
 import { apiFetch } from "~/services/api/client";
 
 definePageMeta({ layout: "dashboard" });
@@ -11,7 +11,7 @@ const colorMode = useColorMode();
 const { sendToTelegram, sending } = useDownload();
 const { botUsername } = useRuntimeConfig().public;
 
-const prefs = ref<Preferences | null>(null);
+const { prefs, load: loadPrefs, save: savePrefs } = usePreferences();
 const importing = ref(false);
 const fileInput = ref<HTMLInputElement>();
 
@@ -20,11 +20,11 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 onMounted(async () => {
   // Refresh bot_linked in case the user connected the bot after logging in.
-  apiFetch<User>("/me").then((user) => (auth.user = user)).catch(() => {});
-  prefs.value = await apiFetch<Preferences>("/me/preferences");
-  if (!prefs.value.timezone || prefs.value.timezone === "UTC") {
+  auth.refreshUser().catch(() => {});
+  const loaded = await loadPrefs();
+  if (loaded && (!loaded.timezone || loaded.timezone === "UTC")) {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (local && local !== prefs.value.timezone) {
+    if (local && local !== loaded.timezone) {
       await save({ timezone: local });
     }
   }
@@ -32,7 +32,7 @@ onMounted(async () => {
 
 async function save(patch: Partial<Preferences>) {
   try {
-    prefs.value = await apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: patch });
+    await savePrefs(patch);
     if (patch.theme) colorMode.preference = patch.theme;
   } catch {
     toast.add({ title: "Could not save preferences", color: "error" });

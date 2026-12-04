@@ -1,25 +1,20 @@
 <script setup lang="ts">
-import type { AdminStats } from "~~/shared/types/admin";
 import { getAdminStats } from "~/services/api/admin";
 
 definePageMeta({ layout: "dashboard", middleware: "admin" });
 useHead({ title: "Admin" });
 
 const toast = useToast();
-const stats = ref<AdminStats | null>(null);
+const { data: stats, refresh } = useCached("admin/stats", getAdminStats);
 
 const tabs = [
   { label: "Users", icon: "i-lucide-user", slot: "users" as const },
   { label: "Rooms", icon: "i-lucide-users", slot: "rooms" as const },
 ];
 
-onMounted(async () => {
-  try {
-    stats.value = await getAdminStats();
-  } catch {
-    toast.add({ title: "Could not load stats", color: "error" });
-  }
-});
+onMounted(() =>
+  refresh().catch(() => toast.add({ title: "Could not load stats", color: "error" })),
+);
 </script>
 
 <template>

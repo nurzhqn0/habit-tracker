@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { Habit } from "~~/shared/types/habits";
-import { apiFetch } from "~/services/api/client";
 import { paletteColor } from "~/composables/usePalette";
 
 definePageMeta({ layout: "dashboard", middleware: "admin" });
@@ -13,22 +11,22 @@ const habitId = Number(route.params.habitId);
 const base = `/admin/users/${userId}/habits/${habitId}`;
 const backTo = `/app/admin/users/${userId}`;
 
-const habit = ref<Habit | null>(null);
-const overview = ref<any>(null);
-const scorePoints = ref<{ date: string; value: number }[]>([]);
-const heatmap = ref<any>(null);
-const bars = ref<{ date: string; value: number }[]>([]);
-const weekdays = ref<{ weekday: number; value: number }[]>([]);
-const frequencyMonths = ref<{ month: string; weekdays: number[] }[]>([]);
-const streaks = ref<{ start: string; end: string; length: number }[]>([]);
-const targetRows = ref<{ period: string; actual: number; target: number }[]>(
-  [],
-);
-const notes = ref<{ date: string; value: number; notes: string }[]>([]);
-
-const scoreBucket = ref<"day" | "week" | "month" | "quarter" | "year">("day");
-const barBucket = ref<"week" | "month" | "quarter" | "year">("week");
-const loading = ref(true);
+const {
+  loading,
+  refresh,
+  habit,
+  overview,
+  heatmap,
+  weekdays,
+  frequencyMonths,
+  streaks,
+  notes,
+  scorePoints,
+  bars,
+  targetRows,
+  scoreBucket,
+  barBucket,
+} = useHabitStats(base);
 
 const color = computed(() => paletteColor(habit.value?.color ?? 8));
 
@@ -44,53 +42,12 @@ const frequencyLabel = computed(() => {
   return `${num} times per ${den} days`;
 });
 
-async function loadScores() {
-  scorePoints.value = await apiFetch(`${base}/stats/scores`, {
-    query: { bucket: scoreBucket.value },
-  });
-}
-
-async function loadBars() {
-  bars.value = await apiFetch(`${base}/stats/bar`, {
-    query: { bucket: barBucket.value },
-  });
-}
-
-async function loadAll() {
-  loading.value = true;
-  try {
-    habit.value = await apiFetch<Habit>(base);
-    [
-      overview.value,
-      heatmap.value,
-      weekdays.value,
-      frequencyMonths.value,
-      streaks.value,
-      notes.value,
-    ] = await Promise.all([
-      apiFetch(`${base}/stats/overview`),
-      apiFetch(`${base}/stats/history`),
-      apiFetch(`${base}/stats/weekdays`),
-      apiFetch(`${base}/stats/frequency`),
-      apiFetch(`${base}/stats/streaks`),
-      apiFetch(`${base}/stats/notes`),
-      loadScores(),
-      loadBars(),
-    ]);
-    if (habit.value?.type === 1) {
-      targetRows.value = await apiFetch(`${base}/stats/target`);
-    }
-  } catch {
+onMounted(() =>
+  refresh().catch(() => {
     toast.add({ title: "Could not load habit", color: "error" });
     router.replace(backTo);
-  } finally {
-    loading.value = false;
-  }
-}
-
-onMounted(loadAll);
-watch(scoreBucket, loadScores);
-watch(barBucket, loadBars);
+  }),
+);
 
 const BUCKETS = ["day", "week", "month", "quarter", "year"];
 </script>

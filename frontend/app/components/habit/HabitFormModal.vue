@@ -3,7 +3,7 @@ import type { Habit, HabitForm } from "~~/shared/types/habits";
 import { PALETTE } from "~/composables/usePalette";
 
 const props = defineProps<{ habit?: Habit }>();
-const emit = defineEmits<{ saved: [] }>();
+const emit = defineEmits<{ saved: [habit?: Habit] }>();
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -120,6 +120,7 @@ async function submit() {
 
   saving.value = true;
   try {
+    let saved: Habit | undefined;
     if (isEdit.value && props.habit) {
       const body: Record<string, unknown> = { ...form };
       if (isLinked.value) {
@@ -131,12 +132,12 @@ async function submit() {
         delete body.reminder_min;
         body.clear_reminder = true;
       }
-      await store.updateHabit(props.habit.id, body);
+      saved = await store.updateHabit(props.habit.id, body);
     } else {
       await store.createHabit({ ...form });
     }
     open.value = false;
-    emit("saved");
+    emit("saved", saved);
   } catch {
     toast.add({ title: "Could not save habit", color: "error" });
   } finally {

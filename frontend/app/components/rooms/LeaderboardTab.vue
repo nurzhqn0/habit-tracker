@@ -6,14 +6,14 @@ const store = useRoomStore();
 const auth = useAuthStore();
 
 const period = ref<"week" | "month" | "all">("week");
-const rows = ref<LeaderboardRow[]>([]);
+const { data, refresh } = useCached(
+  () => `room/${store.roomId}/leaderboard/${period.value}`,
+  () => getLeaderboard(store.roomId, period.value),
+);
+const rows = computed<LeaderboardRow[]>(() => data.value ?? []);
 
-async function load() {
-  rows.value = await getLeaderboard(store.roomId, period.value);
-}
-
-onMounted(load);
-watch(period, load);
+onMounted(refresh);
+watch(period, refresh);
 </script>
 
 <template>

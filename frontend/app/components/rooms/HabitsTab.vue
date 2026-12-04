@@ -2,8 +2,6 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import draggable from "vuedraggable";
 import type { RoomHabitWithLink } from "~~/shared/types/rooms";
-import type { Preferences } from "~~/shared/types/api";
-import { apiFetch } from "~/services/api/client";
 import {
   lastNDateKeys,
   todayKey,
@@ -15,7 +13,7 @@ import { paletteColor } from "~/composables/usePalette";
 const store = useRoomStore();
 const toast = useToast();
 
-const prefs = ref<Preferences | null>(null);
+const { prefs, load: loadPrefs } = usePreferences();
 const period = ref<"week" | "month">("week");
 const periodItems = [
   { label: "Week", value: "week" },
@@ -35,14 +33,7 @@ async function loadRange() {
   await store.setRange(range[range.length - 1]!, range[0]!);
 }
 
-onMounted(async () => {
-  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(
-    () => null,
-  );
-  await loadRange().catch(() =>
-    toast.add({ title: "Could not load room habits", color: "error" }),
-  );
-});
+onMounted(loadPrefs);
 
 watch(period, () => {
   loadRange().catch(() =>

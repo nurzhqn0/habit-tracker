@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from "@nuxt/ui";
-import type { Preferences } from "~~/shared/types/api";
-import { apiFetch } from "~/services/api/client";
 
 const auth = useAuthStore();
+const { load: loadPrefs } = usePreferences();
 const route = useRoute();
 const { isMiniApp } = useTelegram();
 const colorMode = useColorMode();
@@ -13,7 +12,7 @@ const colorMode = useColorMode();
 // — the plugin only paints the native chrome to match.
 onMounted(async () => {
   if (!auth.isLoggedIn) return;
-  const prefs = await apiFetch<Preferences>("/me/preferences").catch(() => null);
+  const prefs = await loadPrefs();
   if (prefs?.theme) colorMode.preference = prefs.theme;
 });
 

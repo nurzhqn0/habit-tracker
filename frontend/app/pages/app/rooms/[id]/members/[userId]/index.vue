@@ -2,7 +2,7 @@
 import type { HabitOverviewItem } from "~~/shared/types/habits";
 import type { RoomMember } from "~~/shared/types/rooms";
 import { apiFetch } from "~/services/api/client";
-import type { Preferences } from "~~/shared/types/api";
+import { listMembers } from "~/services/api/rooms";
 import {
   lastNDateKeys,
   todayKey,
@@ -20,12 +20,13 @@ const view = useRoomViewStore();
 const roomId = Number(route.params.id);
 const userId = Number(route.params.userId);
 
-const items = ref<HabitOverviewItem[]>([]);
+const cachedMembers = useCacheStore().get<RoomMember[]>(membersKey(roomId)) ?? [];
 const member = ref<RoomMember | null>(
-  view.viewedMember?.user_id === userId ? view.viewedMember : null,
+  [view.viewedMember, ...cachedMembers].find(
+    (m) => m?.user_id === userId,
+  ) ?? null,
 );
-const prefs = ref<Preferences | null>(null);
-const loading = ref(true);
+const { prefs, load: loadPrefs } = usePreferences();
 
 const period = ref<"week" | "month">("week");
 const periodItems = [
@@ -52,32 +53,33 @@ function formatStreak(streak: number, habit: HabitOverviewItem["habit"]): string
   return `${streak} ${streak === 1 ? "day" : "days"}`;
 }
 
-async function load() {
+const {
+  data,
+  loading,
+  refresh: load,
+} = useCached(() => `room/${roomId}/member/${userId}/${period.value}`, () => {
   const range = days.value;
-  items.value = await apiFetch<HabitOverviewItem[]>(
-    `/rooms/${roomId}/members/${userId}/overview`,
-    {
-      query: { from: range[range.length - 1], to: range[0] },
-    },
-  );
-}
+  return apiFetch<HabitOverviewItem[]>(`/rooms/${roomId}/members/${userId}/overview`, {
+    query: { from: range[range.length - 1], to: range[0] },
+  });
+});
+const items = computed(() => data.value ?? []);
 
 onMounted(async () => {
-  prefs.value = await apiFetch<Preferences>("/me/preferences").catch(
-    () => null,
-  );
   try {
-    if (!member.value) {
-      const members = await apiFetch<RoomMember[]>(`/rooms/${roomId}/members`);
-      member.value = members.find((m) => m.user_id === userId) ?? null;
-    }
-    await load();
+    await Promise.all([
+      loadPrefs(),
+      load(),
+      member.value
+        ? null
+        : listMembers(roomId).then((members) => {
+            member.value = members.find((m) => m.user_id === userId) ?? null;
+          }),
+    ]);
   } catch {
     toast.add({ title: "Could not load member habits", color: "error" });
     router.replace(`/app/rooms/${roomId}`);
-    return;
   }
-  loading.value = false;
 });
 
 function openHabit(habit: HabitOverviewItem["habit"]) {

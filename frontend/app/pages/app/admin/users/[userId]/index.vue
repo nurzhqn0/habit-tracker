@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { AdminUserDetail } from "~~/shared/types/admin";
 import { getAdminUser } from "~/services/api/admin";
 import {
   lastNDateKeys,
@@ -16,9 +15,6 @@ const router = useRouter();
 const toast = useToast();
 const userId = Number(route.params.userId);
 
-const detail = ref<AdminUserDetail | null>(null);
-const loading = ref(true);
-
 const period = ref<"week" | "month">("week");
 const periodItems = [
   { label: "Week", value: "week" },
@@ -27,6 +23,15 @@ const periodItems = [
 const dayCount = computed(() => (period.value === "week" ? 7 : 31));
 const days = computed(() => lastNDateKeys(dayCount.value)); // newest first
 const today = todayKey();
+
+const {
+  data: detail,
+  loading,
+  refresh: load,
+} = useCached(() => `admin/users/${userId}/${period.value}`, () => {
+  const range = days.value;
+  return getAdminUser(userId, range[range.length - 1]!, range[0]!);
+});
 
 const title = computed(() =>
   detail.value ? `${detail.value.user.first_name} — habits` : "User habits",
@@ -44,21 +49,12 @@ function formatStreak(streak: number, habit: HabitOverviewItem["habit"]): string
   return `${streak} ${streak === 1 ? "day" : "days"}`;
 }
 
-async function load() {
-  const range = days.value;
-  detail.value = await getAdminUser(userId, range[range.length - 1]!, range[0]!);
-}
-
-onMounted(async () => {
-  try {
-    await load();
-  } catch {
+onMounted(() =>
+  load().catch(() => {
     toast.add({ title: "Could not load user", color: "error" });
     router.replace("/app/admin");
-    return;
-  }
-  loading.value = false;
-});
+  }),
+);
 
 watch(period, () => {
   load().catch(() =>

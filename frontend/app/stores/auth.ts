@@ -2,6 +2,13 @@ import { defineStore } from "pinia";
 import type { TokenResponse, User } from "~~/shared/types/api";
 import { apiFetch, statusOf, useAuthTokens } from "~/services/api/client";
 
+function resetUserData() {
+  useCacheStore().clear();
+  useHabitsStore().$reset();
+  useRoomStore().$reset();
+  useRoomViewStore().$reset();
+}
+
 export const useAuthStore = defineStore("auth", {
   state: () => ({
     user: null as User | null,
@@ -11,11 +18,16 @@ export const useAuthStore = defineStore("auth", {
     isLoggedIn: (state) => state.user !== null,
   },
   actions: {
+    _setUser(user: User | null) {
+      if (this.user?.id !== user?.id) resetUserData();
+      this.user = user;
+    },
+
     _applyTokens(response: TokenResponse) {
       const { access, refresh } = useAuthTokens();
       access.value = response.access_token;
       refresh.value = response.refresh_token;
-      this.user = response.user;
+      this._setUser(response.user);
       this.ready = true;
     },
 
@@ -55,18 +67,26 @@ export const useAuthStore = defineStore("auth", {
       const { access, refresh } = useAuthTokens();
       if (access.value || refresh.value) {
         try {
-          this.user = await apiFetch<User>("/me");
+          this._setUser(await apiFetch<User>("/me"));
         } catch (error) {
-          this.user = null;
+          this._setUser(null);
           const status = statusOf(error);
           // Transient failure (network, 5xx): stay not-ready so the next
           // navigation retries instead of treating it as logged out.
           if (status !== 401 && status !== 403) return;
         }
       } else {
-        this.user = null;
+        this._setUser(null);
       }
       this.ready = true;
+    },
+
+    /** Re-reads the signed-in user, ignoring an answer that lands after a logout or user switch. */
+    async refreshUser() {
+      const cache = useCacheStore();
+      const session = cache.session();
+      const user = await apiFetch<User>("/me");
+      if (cache.session() === session) this._setUser(user);
     },
 
     async logout() {
@@ -79,7 +99,7 @@ export const useAuthStore = defineStore("auth", {
       }
       access.value = null;
       refresh.value = null;
-      this.user = null;
+      this._setUser(null);
       navigateTo("/app");
     },
   },
