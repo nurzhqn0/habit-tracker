@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Request
 from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep, SettingsDep
-from app.api.schemas.habits import EntryChangeOut, EntryUpsert
+from app.api.schemas.habits import EntryChangeOut, EntryUpsert, ReorderRequest
 
 from app.api.schemas.rooms import (
     FeedEventOut,
@@ -136,6 +136,13 @@ async def create_room_habit(
     room_id: int, body: RoomHabitCreate, user: CurrentUserDep, session: SessionDep
 ) -> RoomHabitOut:
     return await rooms_uc.create_room_habit(session, user.id, room_id, body.model_dump())
+
+
+@router.put("/{room_id}/habits/positions", status_code=204)
+async def reorder_room_habits(
+    room_id: int, body: ReorderRequest, user: CurrentUserDep, session: SessionDep
+) -> None:
+    await rooms_uc.reorder_room_habits(session, user.id, room_id, body.ordered_ids)
 
 
 @router.get("/{room_id}/habits", response_model=list[RoomHabitWithLinkOut])

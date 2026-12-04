@@ -3,10 +3,12 @@ import type {
   Room,
   RoomHabitWithLink,
   RoomMember,
+  RoomSort,
 } from "~~/shared/types/rooms";
 import type { EntryChange } from "~~/shared/types/habits";
 import type { RoomHabitForm, RoomSettingsForm } from "~/services/api/rooms";
 import * as roomsApi from "~/services/api/rooms";
+import { todayKey } from "~/composables/useDates";
 
 /** State of the room currently open at /app/rooms/:id, shared by the
  *  room page and its tab/modal components. */
@@ -17,6 +19,7 @@ export const useRoomStore = defineStore("room", {
     habits: [] as RoomHabitWithLink[],
     members: [] as RoomMember[],
     loading: true,
+    sort: "manual" as RoomSort,
     from: "",
     to: "",
   }),
@@ -30,6 +33,25 @@ export const useRoomStore = defineStore("room", {
     },
     isAdmin(): boolean {
       return this.isOwner || this.myRole === "admin";
+    },
+    sortedHabits(): RoomHabitWithLink[] {
+      const items = [...this.habits];
+      switch (this.sort) {
+        case "name":
+          return items.sort((a, b) =>
+            a.habit.name.localeCompare(b.habit.name, undefined, { sensitivity: "base" }),
+          );
+        case "color":
+          return items.sort((a, b) => a.habit.color - b.habit.color);
+        case "strength":
+          return items.sort((a, b) => b.score - a.score);
+        case "today": {
+          const today = todayKey();
+          return items.sort((a, b) => (b.entries[today] ?? -1) - (a.entries[today] ?? -1));
+        }
+        default:
+          return items;
+      }
     },
   },
   actions: {
@@ -123,6 +145,18 @@ export const useRoomStore = defineStore("room", {
     async deleteHabit(habitId: number) {
       await roomsApi.deleteRoomHabit(this.roomId, habitId);
       await this.refresh();
+    },
+
+    async reorder(orderedIds: number[]) {
+      const previous = this.habits;
+      const byId = new Map(previous.map((item) => [item.habit.id, item]));
+      this.habits = orderedIds.map((id) => byId.get(id)!);
+      try {
+        await roomsApi.reorderRoomHabits(this.roomId, orderedIds);
+      } catch (error) {
+        this.habits = previous;
+        throw error;
+      }
     },
 
     async link(roomHabitId: number, habitId: number | null) {

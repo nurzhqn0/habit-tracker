@@ -895,3 +895,63 @@ async def test_room_habit_reminders_and_linking_lock(client):
     assert unlinked_patch.json()["is_linked"] is False
 
 
+
+
+async def _room_habit_ids(client, headers, room_id):
+    response = await client.get(f"/rooms/{room_id}/habits", headers=headers)
+    assert response.status_code == 200, response.text
+    return [item["habit"]["id"] for item in response.json()]
+
+
+async def test_room_habit_order(client):
+    owner = bearer(await login(client, 5040))
+    admin_tokens = await login(client, 5041)
+    admin = bearer(admin_tokens)
+    member = bearer(await login(client, 5042))
+    room = await make_room(client, owner)
+    for headers in (admin, member):
+        await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=headers)
+    await client.patch(
+        f"/rooms/{room['id']}/members/{admin_tokens['user']['id']}",
+        json={"role": "admin"},
+        headers=owner,
+    )
+
+    ids = []
+    for name in ("A", "B", "C"):
+        created = await client.post(f"/rooms/{room['id']}/habits", json={"name": name}, headers=owner)
+        ids.append(created.json()["id"])
+    a, b, c = ids
+
+    assert await _room_habit_ids(client, member, room["id"]) == [a, b, c]
+
+    url = f"/rooms/{room['id']}/habits/positions"
+    reordered = await client.put(url, json={"ordered_ids": [c, a, b]}, headers=admin)
+    assert reordered.status_code == 204
+    assert await _room_habit_ids(client, member, room["id"]) == [c, a, b]
+    assert await _room_habit_ids(client, owner, room["id"]) == [c, a, b]
+
+    assert (await client.put(url, json={"ordered_ids": [b, a, c]}, headers=member)).status_code == 403
+    assert await _room_habit_ids(client, owner, room["id"]) == [c, a, b]
+
+    for bad in ([a, b], [a, b, c, c], [a, b, c, 999999], []):
+        assert (await client.put(url, json={"ordered_ids": bad}, headers=owner)).status_code == 422
+
+    created = await client.post(f"/rooms/{room['id']}/habits", json={"name": "D"}, headers=owner)
+    assert await _room_habit_ids(client, member, room["id"]) == [c, a, b, created.json()["id"]]
+
+
+async def test_room_habit_order_is_per_room(client):
+    owner = bearer(await login(client, 5043))
+    first = await make_room(client, owner, name="First")
+    second = await make_room(client, owner, name="Second")
+    a = (await client.post(f"/rooms/{first['id']}/habits", json={"name": "A"}, headers=owner)).json()
+    b = (await client.post(f"/rooms/{first['id']}/habits", json={"name": "B"}, headers=owner)).json()
+    other = (await client.post(f"/rooms/{second['id']}/habits", json={"name": "X"}, headers=owner)).json()
+
+    url = f"/rooms/{first['id']}/habits/positions"
+    assert (await client.put(url, json={"ordered_ids": [a["id"], b["id"], other["id"]]}, headers=owner)).status_code == 422
+    assert (await client.put(url, json={"ordered_ids": [b["id"], a["id"]]}, headers=owner)).status_code == 204
+
+    third = (await client.post(f"/rooms/{second['id']}/habits", json={"name": "Y"}, headers=owner)).json()
+    assert await _room_habit_ids(client, owner, second["id"]) == [other["id"], third["id"]]
