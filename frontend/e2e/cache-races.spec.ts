@@ -68,7 +68,7 @@ test("habit detail: an older refresh landing last does not undo a toggle", async
     await page.waitForURL("**/app/habits/**");
     await expect(page.getByText("Best streaks")).toBeVisible();
     await page.waitForLoadState("networkidle");
-    const key = await pinia(page, `Object.keys(s.get("cache").entries).find(k => k.startsWith("stats:/habits/"))`);
+    const key = await pinia(page, `Object.keys(s.get("cache").entries).find(k => /^stats:\\/habits\\/\\d+$/.test(k))`);
     await nav(page, "Habits");
     await page.waitForLoadState("networkidle");
 
@@ -137,4 +137,100 @@ test("a preferences save from the previous session does not land in the next one
   const restored = page.waitForResponse((r) => /\/me\/preferences$/.test(r.url()) && r.request().method() === "PATCH");
   await toggle.click();
   await restored;
+});
+
+const API = "http://localhost:8210/api/v1";
+const api = (page: Page, path: string, method = "GET", body?: unknown) =>
+  page.evaluate(
+    async ([url, verb, payload]) => {
+      const res = await fetch(url as string, {
+        method: verb as string,
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("hf_access")}`,
+          "Content-Type": "application/json",
+        },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      return res.status === 204 ? null : res.json();
+    },
+    [`${API}${path}`, method, body] as const,
+  );
+
+test("habit detail: a slow score-bucket fetch landing after a toggle's refresh does not undo the chart", async ({
+  page,
+}) => {
+  await login(page);
+  const name = `Bucket ${Date.now()}`;
+  let habitId = 0;
+  try {
+    await page.getByRole("button", { name: "New habit" }).click();
+    await page.getByPlaceholder("e.g. Meditate").fill(name);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByText(name, { exact: true }).click();
+    await page.waitForURL("**/app/habits/**");
+    await expect(page.getByText("Best streaks")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    habitId = Number(page.url().split("/").pop());
+    const scores = `stats:/habits/${habitId}/scores`;
+
+    let first = true;
+    await page.route(/\/stats\/scores\?bucket=week/, async (route) => {
+      if (!first) return route.continue();
+      first = false;
+      const res = await route.fetch(); // answered before the toggle
+      await new Promise((r) => setTimeout(r, 3000));
+      await route.fulfill({ response: res });
+    });
+    await page.getByRole("combobox").first().click();
+    await page.getByRole("option", { name: "week" }).click();
+    const refreshed = page.waitForResponse((r) => /\/stats\/scores\?bucket=week/.test(r.url()));
+    await page.locator("button[title^='20']:not([disabled])").last().click();
+    await refreshed;
+    await page.waitForTimeout(3500); // let the slow, older response land
+    const settled = await pinia(page, `JSON.stringify(s.get("cache").entries["${scores}"].points.slice(-1))`);
+    const server = JSON.stringify((await api(page, `/habits/${habitId}/stats/scores?bucket=week`)).slice(-1));
+    expect(settled).toBe(server);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    if (habitId) await api(page, `/habits/${habitId}`, "DELETE");
+  }
+});
+
+test("room: a period change right after a revisit keeps the fresh room from the reload", async ({ page }) => {
+  await login(page);
+  const name = `Rename ${Date.now()}`;
+  let roomId = 0;
+  try {
+    await nav(page, "Rooms");
+    await page.getByRole("button", { name: "New room" }).click();
+    await page.getByPlaceholder("e.g. Morning Crew").fill(name);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForURL("**/app/rooms/**");
+    roomId = Number(page.url().split("/").pop());
+    await expect(page.getByRole("tab", { name: /Habits/ })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await nav(page, "Rooms");
+    await page.waitForLoadState("networkidle");
+    // Renamed elsewhere while we were away.
+    await api(page, `/rooms/${roomId}`, "PATCH", {
+      name: `${name} renamed`,
+      description: "",
+      show_leaderboard: true,
+      show_members: true,
+    });
+    await page.route(new RegExp(`/rooms/${roomId}$`), async (route) => {
+      const res = await route.fetch();
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.fulfill({ response: res });
+    });
+    await page.getByText(name).first().click();
+    await page.waitForTimeout(100);
+    await page.getByRole("combobox", { name: "Period" }).click();
+    await page.getByRole("option", { name: "Month" }).click();
+    await page.waitForTimeout(3000);
+    expect(await pinia(page, `s.get("room").room?.name`)).toBe((await api(page, `/rooms/${roomId}`)).name);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    if (roomId) await api(page, `/rooms/${roomId}`, "DELETE");
+  }
 });

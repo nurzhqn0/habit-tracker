@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { HabitOverviewItem } from "~~/shared/types/habits";
 import type { RoomMember } from "~~/shared/types/rooms";
-import type { RoomBundle } from "~/stores/room";
 import { apiFetch } from "~/services/api/client";
 import { listMembers } from "~/services/api/rooms";
 import {
@@ -21,7 +20,7 @@ const view = useRoomViewStore();
 const roomId = Number(route.params.id);
 const userId = Number(route.params.userId);
 
-const cachedMembers = useCacheStore().get<RoomBundle>(roomKey(roomId))?.members ?? [];
+const cachedMembers = useCacheStore().get<RoomMember[]>(membersKey(roomId)) ?? [];
 const member = ref<RoomMember | null>(
   [view.viewedMember, ...cachedMembers].find(
     (m) => m?.user_id === userId,

@@ -10,19 +10,15 @@ import type { RoomHabitForm, RoomSettingsForm } from "~/services/api/rooms";
 import * as roomsApi from "~/services/api/rooms";
 import { lastNDateKeys, todayKey } from "~/composables/useDates";
 
-/** What the room page shows, cached per room under `roomKey(id)`. */
-export interface RoomBundle {
-  room: Room;
-  habits: RoomHabitWithLink[];
-  members: RoomMember[];
-}
-
 export const ROOMS_KEY = "rooms";
 export const roomKey = (roomId: number) => `room/${roomId}`;
+export const membersKey = (roomId: number) => `room/${roomId}/members`;
+export const habitsKey = (roomId: number) => `room/${roomId}/habits`;
 
 /** The room currently open at /app/rooms/:id, shared by the room page and its
- *  tab/modal components. Its data lives in the shared cache, so reopening a
- *  room shows the last data while a quiet refetch runs. */
+ *  tab/modal components. Its data lives in the shared cache, one key per
+ *  request, so reopening a room shows the last data while a quiet refetch runs
+ *  and a newer fetch of one part never discards another part. */
 export const useRoomStore = defineStore("room", {
   state: () => ({
     roomId: 0,
@@ -33,17 +29,14 @@ export const useRoomStore = defineStore("room", {
     to: "",
   }),
   getters: {
-    bundle(): RoomBundle | undefined {
-      return useCacheStore().get<RoomBundle>(roomKey(this.roomId));
-    },
     room(): Room | null {
-      return this.bundle?.room ?? this.seed;
+      return useCacheStore().get<Room>(roomKey(this.roomId)) ?? this.seed;
     },
     habits(): RoomHabitWithLink[] {
-      return this.bundle?.habits ?? [];
+      return useCacheStore().get<RoomHabitWithLink[]>(habitsKey(this.roomId)) ?? [];
     },
     members(): RoomMember[] {
-      return this.bundle?.members ?? [];
+      return useCacheStore().get<RoomMember[]>(membersKey(this.roomId)) ?? [];
     },
     isOwner(): boolean {
       return this.room?.owner_id === useAuthStore().user?.id;
@@ -78,49 +71,43 @@ export const useRoomStore = defineStore("room", {
   actions: {
     async load(roomId: number) {
       const view = useRoomViewStore();
+      const cache = useCacheStore();
       const week = lastNDateKeys(7);
       this.roomId = roomId;
       this.from = week[week.length - 1]!;
       this.to = week[0]!;
       // Seed from the room card the user tapped so the title shows instantly.
       this.seed = view.viewedRoom?.id === roomId ? view.viewedRoom : null;
-      this.loading = !this.bundle;
+      const room = roomKey(roomId);
+      const members = membersKey(roomId);
+      const habits = habitsKey(roomId);
+      this.loading = [room, members, habits].some((key) => cache.get(key) === undefined);
       const range = { from: this.from, to: this.to };
       try {
-        await useCacheStore().revalidate(roomKey(roomId), async () => {
-          const [room, habits, members] = await Promise.all([
-            roomsApi.getRoom(roomId),
-            roomsApi.listRoomHabits(roomId, range),
-            roomsApi.listMembers(roomId),
-          ]);
-          return { room, habits, members };
-        });
+        await Promise.all([
+          cache.revalidate(room, () => roomsApi.getRoom(roomId)),
+          cache.revalidate(members, () => roomsApi.listMembers(roomId)),
+          cache.revalidate(habits, () => roomsApi.listRoomHabits(roomId, range)),
+        ]);
       } finally {
         if (this.roomId === roomId) this.loading = false;
       }
     },
 
-    _patch(roomId: number, patch: Partial<RoomBundle>) {
-      const bundle = useCacheStore().get<RoomBundle>(roomKey(roomId));
-      if (bundle) Object.assign(bundle, patch);
-      this._touch(roomId);
+    _touch(key: string) {
+      useCacheStore().touch(key);
     },
 
-    _touch(roomId = this.roomId) {
-      useCacheStore().touch(roomKey(roomId));
-    },
-
-    /** Fetches part of the bundle and merges it in. Dropped if the user changed
-     *  or a newer fetch started; run again if an edit landed in between. */
-    async _sync(roomId: number, load: () => Promise<Partial<RoomBundle>>) {
+    /** Fetches one cache key and stores it. Dropped if the user changed or a
+     *  newer fetch of the key started; run again if an edit landed in between. */
+    async _sync<T>(key: string, load: () => Promise<T>) {
       const cache = useCacheStore();
-      const apply = (patch: Partial<RoomBundle>) => {
-        const bundle = cache.get<RoomBundle>(roomKey(roomId));
-        if (bundle) Object.assign(bundle, patch);
+      const apply = (value: T) => {
+        if (cache.get(key) !== undefined) cache.entries[key] = value;
       };
       let outcome;
       do {
-        ({ outcome } = await cache.fetchInto(roomKey(roomId), load, apply));
+        ({ outcome } = await cache.fetchInto(key, load, apply));
       } while (outcome === "edited");
     },
 
@@ -128,21 +115,16 @@ export const useRoomStore = defineStore("room", {
       const roomId = this.roomId;
       this.from = from;
       this.to = to;
-      await this._sync(roomId, async () => ({
-        habits: await roomsApi.listRoomHabits(roomId, { from, to }),
-      }));
+      await this._sync(habitsKey(roomId), () => roomsApi.listRoomHabits(roomId, { from, to }));
     },
 
     async refresh() {
       const roomId = this.roomId;
       const range = { from: this.from, to: this.to };
-      await this._sync(roomId, async () => {
-        const [habits, members] = await Promise.all([
-          roomsApi.listRoomHabits(roomId, range),
-          roomsApi.listMembers(roomId),
-        ]);
-        return { habits, members };
-      });
+      await Promise.all([
+        this._sync(habitsKey(roomId), () => roomsApi.listRoomHabits(roomId, range)),
+        this._sync(membersKey(roomId), () => roomsApi.listMembers(roomId)),
+      ]);
     },
 
     _applyChange(roomHabitId: number, change: EntryChange) {
@@ -157,14 +139,14 @@ export const useRoomStore = defineStore("room", {
         }
       }
       item.entries = window;
-      this._touch();
+      this._touch(habitsKey(this.roomId));
     },
 
     async toggle(roomHabitId: number, date: string) {
       const item = this.habits.find((i) => i.habit.id === roomHabitId);
       const previous = item?.entries[date];
       if (item) item.entries[date] = previous === 2 ? 0 : 2; // optimistic guess
-      this._touch();
+      this._touch(habitsKey(this.roomId));
       try {
         const change = await roomsApi.toggleRoomHabitEntry(this.roomId, roomHabitId, date);
         this._applyChange(roomHabitId, change);
@@ -172,7 +154,7 @@ export const useRoomStore = defineStore("room", {
         if (item) {
           if (previous === undefined) delete item.entries[date];
           else item.entries[date] = previous;
-          this._touch();
+          this._touch(habitsKey(this.roomId));
         }
         throw error;
       }
@@ -185,7 +167,7 @@ export const useRoomStore = defineStore("room", {
       if (item && notes !== undefined) {
         if (notes) item.notes[date] = notes;
         else delete item.notes[date];
-        this._touch();
+        this._touch(habitsKey(this.roomId));
       }
     },
 
@@ -202,7 +184,7 @@ export const useRoomStore = defineStore("room", {
 
     async deleteHabit(habitId: number) {
       await roomsApi.deleteRoomHabit(this.roomId, habitId);
-      this._patch(this.roomId, { habits: this.habits.filter((i) => i.habit.id !== habitId) });
+      useCacheStore().set(habitsKey(this.roomId), this.habits.filter((i) => i.habit.id !== habitId));
       await this.refresh();
     },
 
@@ -210,11 +192,11 @@ export const useRoomStore = defineStore("room", {
       const roomId = this.roomId;
       const previous = this.habits;
       const byId = new Map(previous.map((item) => [item.habit.id, item]));
-      this._patch(roomId, { habits: orderedIds.map((id) => byId.get(id)!) });
+      useCacheStore().set(habitsKey(roomId), orderedIds.map((id) => byId.get(id)!));
       try {
         await roomsApi.reorderRoomHabits(roomId, orderedIds);
       } catch (error) {
-        this._patch(roomId, { habits: previous });
+        useCacheStore().set(habitsKey(roomId), previous);
         throw error;
       }
     },
@@ -243,7 +225,7 @@ export const useRoomStore = defineStore("room", {
         this._forget(this.roomId);
         return;
       }
-      this._patch(this.roomId, { members: this.members.filter((m) => m.user_id !== userId) });
+      useCacheStore().set(membersKey(this.roomId), this.members.filter((m) => m.user_id !== userId));
       await this.refresh();
     },
 
@@ -251,20 +233,20 @@ export const useRoomStore = defineStore("room", {
       await roomsApi.setMemberRole(this.roomId, userId, role);
       const member = this.members.find((m) => m.user_id === userId);
       if (member) member.role = role;
-      this._touch();
+      this._touch(membersKey(this.roomId));
       await this.refresh();
     },
 
     async transferOwnership(userId: number) {
       await roomsApi.transferOwnership(this.roomId, userId);
       const roomId = this.roomId;
-      await this._sync(roomId, async () => ({ room: await roomsApi.getRoom(roomId) }));
+      await this._sync(roomKey(roomId), () => roomsApi.getRoom(roomId));
       await this.refresh();
     },
 
     async updateRoom(form: RoomSettingsForm) {
       const room = await roomsApi.updateRoom(this.roomId, form);
-      this._patch(this.roomId, { room });
+      useCacheStore().set(roomKey(this.roomId), room);
       const list = useCacheStore().get<Room[]>(ROOMS_KEY);
       const entry = list?.find((r) => r.id === room.id);
       if (entry) {
@@ -276,7 +258,7 @@ export const useRoomStore = defineStore("room", {
     async rotateInvite() {
       const result = await roomsApi.rotateInvite(this.roomId);
       if (this.room) this.room.invite_code = result.invite_code;
-      this._touch();
+      this._touch(roomKey(this.roomId));
       return result.invite_code;
     },
 

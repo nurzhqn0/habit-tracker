@@ -12,95 +12,75 @@ interface HabitStats {
   frequencyMonths: { month: string; weekdays: number[] }[];
   streaks: { start: string; end: string; length: number }[];
   notes: { date: string; value: number; notes: string }[];
-  scorePoints: { date: string; value: number }[];
-  bars: { date: string; value: number }[];
   targetRows: { period: string; actual: number; target: number }[];
-  scoreBucket: ScoreBucket;
-  barBucket: BarBucket;
 }
 
-async function fetchStats(
-  base: string,
-  scoreBucket: ScoreBucket,
-  barBucket: BarBucket,
-): Promise<HabitStats> {
-  const [habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes, scorePoints, bars] =
-    await Promise.all([
-      apiFetch<Habit>(base),
-      apiFetch<HabitStats["overview"]>(`${base}/stats/overview`),
-      apiFetch<HabitStats["heatmap"]>(`${base}/stats/history`),
-      apiFetch<HabitStats["weekdays"]>(`${base}/stats/weekdays`),
-      apiFetch<HabitStats["frequencyMonths"]>(`${base}/stats/frequency`),
-      apiFetch<HabitStats["streaks"]>(`${base}/stats/streaks`),
-      apiFetch<HabitStats["notes"]>(`${base}/stats/notes`),
-      apiFetch<HabitStats["scorePoints"]>(`${base}/stats/scores`, {
-        query: { bucket: scoreBucket },
-      }),
-      apiFetch<HabitStats["bars"]>(`${base}/stats/bar`, { query: { bucket: barBucket } }),
-    ]);
+interface Series<B> {
+  bucket: B;
+  points: { date: string; value: number }[];
+}
+
+async function fetchStats(base: string): Promise<HabitStats> {
+  const [habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes] = await Promise.all([
+    apiFetch<Habit>(base),
+    apiFetch<HabitStats["overview"]>(`${base}/stats/overview`),
+    apiFetch<HabitStats["heatmap"]>(`${base}/stats/history`),
+    apiFetch<HabitStats["weekdays"]>(`${base}/stats/weekdays`),
+    apiFetch<HabitStats["frequencyMonths"]>(`${base}/stats/frequency`),
+    apiFetch<HabitStats["streaks"]>(`${base}/stats/streaks`),
+    apiFetch<HabitStats["notes"]>(`${base}/stats/notes`),
+  ]);
   const targetRows =
     habit.type === 1 ? await apiFetch<HabitStats["targetRows"]>(`${base}/stats/target`) : [];
-  return {
-    habit,
-    overview,
-    heatmap,
-    weekdays,
-    frequencyMonths,
-    streaks,
-    notes,
-    scorePoints,
-    bars,
-    targetRows,
-    scoreBucket,
-    barBucket,
-  };
+  return { habit, overview, heatmap, weekdays, frequencyMonths, streaks, notes, targetRows };
 }
 
-/** Everything a habit detail page shows, cached by the habit's API path. */
+async function fetchSeries<B extends string>(
+  base: string,
+  path: "scores" | "bar",
+  bucket: B,
+): Promise<Series<B>> {
+  return { bucket, points: await apiFetch(`${base}/stats/${path}`, { query: { bucket } }) };
+}
+
+/** Everything a habit detail page shows. The score and bar charts are cached
+ *  under their own keys, so changing a bucket never replaces the rest. */
 export function useHabitStats(base: string) {
   const key = `stats:${base}`;
   const cache = useCacheStore();
-  const cached = cache.get<HabitStats>(key);
-  const scoreBucket = ref<ScoreBucket>(cached?.scoreBucket ?? "day");
-  const barBucket = ref<BarBucket>(cached?.barBucket ?? "week");
-
-  const { data, loading, refresh, touch } = useCached(key, () =>
-    fetchStats(base, scoreBucket.value, barBucket.value),
+  const scoreBucket = ref<ScoreBucket>(
+    cache.get<Series<ScoreBucket>>(`${key}/scores`)?.bucket ?? "day",
   );
+  const barBucket = ref<BarBucket>(cache.get<Series<BarBucket>>(`${key}/bars`)?.bucket ?? "week");
 
-  watch(scoreBucket, async (bucket) => {
-    const session = cache.session();
-    const scorePoints = await apiFetch<HabitStats["scorePoints"]>(`${base}/stats/scores`, {
-      query: { bucket },
-    });
-    if (cache.session() !== session || scoreBucket.value !== bucket || !data.value) return;
-    Object.assign(data.value, { scorePoints, scoreBucket: bucket });
-    touch();
-  });
-  watch(barBucket, async (bucket) => {
-    const session = cache.session();
-    const bars = await apiFetch<HabitStats["bars"]>(`${base}/stats/bar`, { query: { bucket } });
-    if (cache.session() !== session || barBucket.value !== bucket || !data.value) return;
-    Object.assign(data.value, { bars, barBucket: bucket });
-    touch();
-  });
+  const stats = useCached(key, () => fetchStats(base));
+  const scores = useCached(`${key}/scores`, () => fetchSeries(base, "scores", scoreBucket.value));
+  const bars = useCached(`${key}/bars`, () => fetchSeries(base, "bar", barBucket.value));
+
+  watch(scoreBucket, () => scores.refresh());
+  watch(barBucket, () => bars.refresh());
+
+  async function refresh() {
+    const [result] = await Promise.all([stats.refresh(), scores.refresh(), bars.refresh()]);
+    return result;
+  }
 
   return {
-    data,
-    loading,
+    data: stats.data,
+    loading: computed(() => stats.loading.value || scores.loading.value || bars.loading.value),
     refresh,
-    touch,
+    touch: stats.touch,
     scoreBucket,
     barBucket,
-    habit: computed(() => data.value?.habit ?? null),
-    overview: computed(() => data.value?.overview ?? null),
-    heatmap: computed(() => data.value?.heatmap ?? null),
-    weekdays: computed(() => data.value?.weekdays ?? []),
-    frequencyMonths: computed(() => data.value?.frequencyMonths ?? []),
-    streaks: computed(() => data.value?.streaks ?? []),
-    notes: computed(() => data.value?.notes ?? []),
-    scorePoints: computed(() => data.value?.scorePoints ?? []),
-    bars: computed(() => data.value?.bars ?? []),
-    targetRows: computed(() => data.value?.targetRows ?? []),
+    habit: computed(() => stats.data.value?.habit ?? null),
+    overview: computed(() => stats.data.value?.overview ?? null),
+    heatmap: computed(() => stats.data.value?.heatmap ?? null),
+    weekdays: computed(() => stats.data.value?.weekdays ?? []),
+    frequencyMonths: computed(() => stats.data.value?.frequencyMonths ?? []),
+    streaks: computed(() => stats.data.value?.streaks ?? []),
+    notes: computed(() => stats.data.value?.notes ?? []),
+    scorePoints: computed(() => scores.data.value?.points ?? []),
+    bars: computed(() => bars.data.value?.points ?? []),
+    targetRows: computed(() => stats.data.value?.targetRows ?? []),
   };
 }
