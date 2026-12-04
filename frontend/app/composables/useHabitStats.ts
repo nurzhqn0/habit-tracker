@@ -59,29 +59,37 @@ async function fetchStats(
 /** Everything a habit detail page shows, cached by the habit's API path. */
 export function useHabitStats(base: string) {
   const key = `stats:${base}`;
-  const cached = useCacheStore().get<HabitStats>(key);
+  const cache = useCacheStore();
+  const cached = cache.get<HabitStats>(key);
   const scoreBucket = ref<ScoreBucket>(cached?.scoreBucket ?? "day");
   const barBucket = ref<BarBucket>(cached?.barBucket ?? "week");
 
-  const { data, loading, refresh } = useCached(key, () =>
+  const { data, loading, refresh, touch } = useCached(key, () =>
     fetchStats(base, scoreBucket.value, barBucket.value),
   );
 
   watch(scoreBucket, async (bucket) => {
+    const session = cache.session();
     const scorePoints = await apiFetch<HabitStats["scorePoints"]>(`${base}/stats/scores`, {
       query: { bucket },
     });
-    if (data.value) Object.assign(data.value, { scorePoints, scoreBucket: bucket });
+    if (cache.session() !== session || scoreBucket.value !== bucket || !data.value) return;
+    Object.assign(data.value, { scorePoints, scoreBucket: bucket });
+    touch();
   });
   watch(barBucket, async (bucket) => {
+    const session = cache.session();
     const bars = await apiFetch<HabitStats["bars"]>(`${base}/stats/bar`, { query: { bucket } });
-    if (data.value) Object.assign(data.value, { bars, barBucket: bucket });
+    if (cache.session() !== session || barBucket.value !== bucket || !data.value) return;
+    Object.assign(data.value, { bars, barBucket: bucket });
+    touch();
   });
 
   return {
     data,
     loading,
     refresh,
+    touch,
     scoreBucket,
     barBucket,
     habit: computed(() => data.value?.habit ?? null),

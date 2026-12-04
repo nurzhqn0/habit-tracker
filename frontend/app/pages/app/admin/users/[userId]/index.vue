@@ -28,7 +28,7 @@ const {
   data: detail,
   loading,
   refresh: load,
-} = useCached(`admin/users/${userId}`, () => {
+} = useCached(() => `admin/users/${userId}/${period.value}`, () => {
   const range = days.value;
   return getAdminUser(userId, range[range.length - 1]!, range[0]!);
 });

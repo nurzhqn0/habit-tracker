@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Preferences, User } from "~~/shared/types/api";
+import type { Preferences } from "~~/shared/types/api";
 import { apiFetch } from "~/services/api/client";
 
 definePageMeta({ layout: "dashboard" });
@@ -20,7 +20,7 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 onMounted(async () => {
   // Refresh bot_linked in case the user connected the bot after logging in.
-  apiFetch<User>("/me").then((user) => (auth.user = user)).catch(() => {});
+  auth.refreshUser().catch(() => {});
   const loaded = await loadPrefs();
   if (loaded && (!loaded.timezone || loaded.timezone === "UTC")) {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
