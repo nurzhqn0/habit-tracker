@@ -41,10 +41,11 @@ async def _context(
         entry_rows = await EntryRepo(session).all_for_habit(habit_id)
     except NotFoundError:
         room_habit = await session.get(RoomHabitRow, habit_id)
-        if room_habit is None:
+        rooms = RoomRepo(session)
+        if room_habit is None or await rooms.membership(room_habit.room_id, user_id) is None:
             raise NotFoundError("Habit not found")
         habit = habit_math.to_domain(room_habit)
-        entry_rows = await RoomRepo(session).entries_for_room_habit_user(habit_id, user_id)
+        entry_rows = await rooms.entries_for_room_habit_user(habit_id, user_id)
 
     if since is not None:
         entry_rows = [r for r in entry_rows if r.date >= since]
