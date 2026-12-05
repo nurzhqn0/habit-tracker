@@ -39,6 +39,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 29 | Stats bundle computes streaks and the measurable grouped sum twice per request | idea | |
 | 30 | Habit page Delete is clickable before the habit loads; join links opened while logged out lose their code | idea | |
 | 31 | `record_entry_activity` writes a room activity event for a linked habit without checking the user is still a room member | idea | |
+| 32 | Room admin member view (`/rooms/{r}/members/{m}/habits/{id}` and its `/stats/all`) returns the member's private personal habit when its id equals a room habit id in that room: `get_owned` runs before the room lookup | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
