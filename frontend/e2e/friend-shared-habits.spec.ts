@@ -45,6 +45,49 @@ test("friend page colors the dots the server marks done, whatever the stored val
   await expect(colored("Run")).toHaveCount(0);
 });
 
+test("tapping a shared habit row opens the friend's read-only stats", async ({ page }) => {
+  const habit = {
+    id: 1, uuid: "u-1", name: "Pages", question: "", description: "", type: 0, color: 3, position: 0,
+    freq_num: 1, freq_den: 1, reminder_hour: null, reminder_min: null, reminder_days: 127,
+    target_type: 0, target_value: 0, unit: "", created_at: "2026-01-01T00:00:00",
+  };
+  await mockGet(page, /\/api\/v1\/friends\/9999$/, {
+    ...BOB,
+    friend_count: 1,
+    summary: { habits: 1, best_streak: 4, today_percent: 100 },
+    shared_habits: [
+      {
+        id: 1, name: "Pages", color: 3, score: 0.5, streak: 4,
+        last7: [-1, -1, -1, 2, 2, 2, 2], last7_done: [false, false, false, true, true, true, true],
+      },
+    ],
+  });
+  await mockGet(page, /\/api\/v1\/friends\/9999\/habits\/1$/, habit);
+  await mockGet(page, /\/api\/v1\/friends\/9999\/habits\/1\/stats\/all/, {
+    overview: { score_today: 0.5, score_month_diff: 0.1, score_year_diff: 0.2, total_count: 4, streak: 4 },
+    scores: [],
+    history: { today: "2026-06-10", first_weekday: 0, target_value: 0, target_type: 0, type: 0, entries: {} },
+    bar: [],
+    weekdays: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, value: 0 })),
+    frequency: [],
+    streaks: [],
+    target: [],
+    notes: [],
+  });
+  await mockGet(page, /\/api\/v1\/friends$/, [BOB]);
+  await login(page);
+  await page.locator("a:visible", { hasText: /^Profile$/ }).first().click();
+  await page.getByRole("link", { name: /Bob/ }).click();
+  await page.waitForURL("**/app/friends/9999");
+
+  await page.getByTestId("shared-habit-row").getByRole("link", { name: /Pages/ }).click();
+  await page.waitForURL("**/app/friends/9999/habits/1");
+
+  await expect(page.getByText("current streak")).toBeVisible();
+  await expect(page.getByText("strength")).toBeVisible();
+  await expect(page.getByText("Notes", { exact: true })).toHaveCount(0);
+});
+
 test("share controls are named for what they do", async ({ page }) => {
   await mockGet(page, /\/api\/v1\/friends$/, [BOB]);
   await login(page);

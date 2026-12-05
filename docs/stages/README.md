@@ -27,7 +27,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 17 | Friend requests by @username | done | [17-friend-requests.md](17-friend-requests.md) |
 | 18 | Share habits with friends | done | [18-shared-habits.md](18-shared-habits.md) |
 | 19 | Invite a friend into a room from the friend list | idea | |
-| 20 | Full stats page for a friend's shared habit | idea | |
+| 20 | Full stats page for a friend's shared habit | done | [20-friend-habit-stats.md](20-friend-habit-stats.md) |
 | 21 | Friend block list | idea | |
 | 22 | `GET /avatars/{user_id}` needs no login: anyone can fetch any user's photo by id | idea | |
 | 23 | `room_notifications` preference is stored but nothing reads it | idea | |

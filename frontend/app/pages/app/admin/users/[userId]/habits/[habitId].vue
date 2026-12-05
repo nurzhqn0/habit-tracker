@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { paletteColor } from "~/composables/usePalette";
-
 definePageMeta({ layout: "dashboard", middleware: "admin" });
 
 const route = useRoute();
@@ -11,36 +9,10 @@ const habitId = Number(route.params.habitId);
 const base = `/admin/users/${userId}/habits/${habitId}`;
 const backTo = `/app/admin/users/${userId}`;
 
-const {
-  loading,
-  refresh,
-  habit,
-  overview,
-  heatmap,
-  weekdays,
-  frequencyMonths,
-  streaks,
-  notes,
-  scorePoints,
-  bars,
-  targetRows,
-  scoreBucket,
-  barBucket,
-} = useHabitStats(base);
-
-const color = computed(() => paletteColor(habit.value?.color ?? 8));
+const stats = useHabitStats(base);
+const { loading, refresh, habit } = stats;
 
 useHead({ title: computed(() => habit.value?.name ?? "Habit") });
-
-const frequencyLabel = computed(() => {
-  if (!habit.value) return "";
-  const { freq_num: num, freq_den: den } = habit.value;
-  if (num === 1 && den === 1) return "Every day";
-  if (num === 1 && den === 7) return "Every week";
-  if (den === 7) return `${num} times per week`;
-  if (num === 1 && (den === 30 || den === 31)) return "Every month";
-  return `${num} times per ${den} days`;
-});
 
 onMounted(() =>
   refresh().catch(() => {
@@ -48,8 +20,6 @@ onMounted(() =>
     router.replace(backTo);
   }),
 );
-
-const BUCKETS = ["day", "week", "month", "quarter", "year"];
 </script>
 
 <template>
@@ -80,129 +50,7 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
         />
       </div>
 
-      <div
-        v-else-if="habit"
-        class="mx-auto flex w-full max-w-4xl flex-col gap-4"
-      >
-        <div class="text-muted flex flex-wrap items-center gap-2 text-sm">
-          <UBadge :style="{ backgroundColor: color }" class="text-white">{{
-            frequencyLabel
-          }}</UBadge>
-          <UBadge v-if="habit.type === 1" variant="subtle">
-            {{ habit.target_type === 0 ? "At least" : "At most" }}
-            {{ habit.target_value }} {{ habit.unit }}
-          </UBadge>
-          <span v-if="habit.question" class="italic"
-            >“{{ habit.question }}”</span
-          >
-        </div>
-
-        <ChartsOverviewCard v-if="overview" :stats="overview" :color="color" />
-
-        <UCard>
-          <template #header>
-            <div class="flex items-center justify-between">
-              <p class="text-highlighted font-semibold">Score</p>
-              <USelect
-                v-model="scoreBucket"
-                :items="BUCKETS"
-                size="sm"
-                class="w-28"
-              />
-            </div>
-          </template>
-          <ChartsScoreChart :points="scorePoints" :color="color" />
-        </UCard>
-
-        <UCard>
-          <template #header>
-            <p class="text-highlighted font-semibold">History</p>
-          </template>
-          <ChartsHistoryHeatmap v-if="heatmap" :data="heatmap" :color="color" />
-        </UCard>
-
-        <div class="grid gap-4 lg:grid-cols-2">
-          <UCard>
-            <template #header>
-              <div class="flex items-center justify-between">
-                <p class="text-highlighted font-semibold">
-                  {{ habit.type === 1 ? "Totals" : "Completions" }}
-                </p>
-                <USelect
-                  v-model="barBucket"
-                  :items="BUCKETS.slice(1)"
-                  size="sm"
-                  class="w-28"
-                />
-              </div>
-            </template>
-            <ChartsBarChart
-              :bars="bars"
-              :color="color"
-              :is-numerical="habit.type === 1"
-              :unit="habit.unit"
-            />
-          </UCard>
-
-          <UCard>
-            <template #header>
-              <p class="text-highlighted font-semibold">Best days</p>
-            </template>
-            <ChartsWeekdayChart :weekdays="weekdays" :color="color" />
-          </UCard>
-        </div>
-
-        <UCard>
-          <template #header>
-            <p class="text-highlighted font-semibold">Frequency</p>
-          </template>
-          <ChartsFrequencyChart
-            :months="frequencyMonths"
-            :color="color"
-            :is-numerical="habit.type === 1"
-          />
-        </UCard>
-
-        <UCard v-if="habit.type === 1">
-          <template #header>
-            <p class="text-highlighted font-semibold">Target</p>
-          </template>
-          <ChartsTargetCard
-            :rows="targetRows"
-            :color="color"
-            :unit="habit.unit"
-          />
-        </UCard>
-
-        <UCard>
-          <template #header>
-            <p class="text-highlighted font-semibold">Best streaks</p>
-          </template>
-          <ChartsStreakChart :streaks="streaks" :color="color" />
-        </UCard>
-
-        <UCard v-if="notes.length">
-          <template #header>
-            <p class="text-highlighted font-semibold">Notes</p>
-          </template>
-          <ul class="flex flex-col gap-2">
-            <li
-              v-for="note in notes"
-              :key="note.date"
-              class="flex gap-3 text-sm"
-            >
-              <span class="text-dimmed shrink-0 tabular-nums">{{
-                note.date
-              }}</span>
-              <span class="text-default">{{ note.notes }}</span>
-            </li>
-          </ul>
-        </UCard>
-
-        <p v-if="habit.description" class="text-muted px-1 text-sm">
-          {{ habit.description }}
-        </p>
-      </div>
+      <HabitStatsReadonly v-else-if="habit" :stats="stats" />
     </template>
   </UDashboardPanel>
 </template>

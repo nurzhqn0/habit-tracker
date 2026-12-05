@@ -50,6 +50,17 @@ async def set_sharing(
     return habit.share_all_friends, await repo.friend_ids(habit)
 
 
+async def visible_habit(
+    session: AsyncSession, owner_id: int, viewer_id: int, habit_id: int
+) -> HabitRow:
+    habit = None
+    if await FriendRepo(session).are_friends(owner_id, viewer_id):
+        habit = await HabitShareRepo(session).visible_habit(owner_id, viewer_id, habit_id)
+    if habit is None:
+        raise NotFoundError("Habit not found")
+    return habit
+
+
 async def _require_friend(session: AsyncSession, user_id: int, friend_id: int) -> None:
     if not await FriendRepo(session).are_friends(user_id, friend_id):
         raise NotFoundError("Friend not found")

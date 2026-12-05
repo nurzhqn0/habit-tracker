@@ -62,14 +62,18 @@ class HabitShareRepo:
         )
         await self.session.commit()
 
-    async def visible_to(self, owner_id: int, viewer_id: int) -> list[HabitRow]:
+    @staticmethod
+    def _visible_query(owner_id: int, viewer_id: int):
         shared_with_viewer = select(HabitShareRow.habit_id).where(HabitShareRow.user_id == viewer_id)
-        query = (
-            select(HabitRow)
-            .where(
-                HabitRow.user_id == owner_id,
-                or_(HabitRow.share_all_friends.is_(True), HabitRow.id.in_(shared_with_viewer)),
-            )
-            .order_by(HabitRow.position, HabitRow.id)
+        return select(HabitRow).where(
+            HabitRow.user_id == owner_id,
+            or_(HabitRow.share_all_friends.is_(True), HabitRow.id.in_(shared_with_viewer)),
         )
+
+    async def visible_to(self, owner_id: int, viewer_id: int) -> list[HabitRow]:
+        query = self._visible_query(owner_id, viewer_id).order_by(HabitRow.position, HabitRow.id)
         return list((await self.session.execute(query)).scalars())
+
+    async def visible_habit(self, owner_id: int, viewer_id: int, habit_id: int) -> HabitRow | None:
+        query = self._visible_query(owner_id, viewer_id).where(HabitRow.id == habit_id)
+        return (await self.session.execute(query)).scalar_one_or_none()

@@ -10,6 +10,7 @@ from app.api.routers import (
     auth,
     avatars,
     export,
+    friend_habits,
     friends,
     habits,
     me,
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(export.router, prefix="/api/v1")
     app.include_router(rooms.router, prefix="/api/v1")
     app.include_router(friends.router, prefix="/api/v1")
+    app.include_router(friend_habits.router, prefix="/api/v1")
     app.include_router(member_stats.router, prefix="/api/v1")
     app.include_router(avatars.router, prefix="/api/v1")
     app.include_router(admin.router, prefix="/api/v1")
