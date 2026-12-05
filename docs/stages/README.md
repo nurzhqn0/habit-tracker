@@ -31,13 +31,15 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 21 | Friend block list | idea | |
 | 22 | `GET /avatars/{user_id}` needs no login: anyone can fetch any user's photo by id | idea | |
 | 23 | `room_notifications` preference is stored but nothing reads it | idea | |
-| 24 | `/habits/{id}/stats` falls back to a room habit with the same id without checking room membership | idea | |
+| 24 | `/habits/{id}/stats` falls back to a room habit with the same id without checking room membership | done | |
 | 25 | Frontend "today" uses the device clock, not the timezone preference (room grid, room "today" sort) | idea | |
 | 26 | Room "by name" sort (`localeCompare`) orders Cyrillic and Kazakh letters differently from the own-habits sort (`lower()`) | idea | |
 | 27 | Hydration mismatch warning on every page, login included | idea | |
 | 28 | Backend: `ruff format --check` fails on about 40 files, no format check in the gate | idea | |
 | 29 | Stats bundle computes streaks and the measurable grouped sum twice per request | idea | |
 | 30 | Habit page Delete is clickable before the habit loads; join links opened while logged out lose their code | idea | |
+| 31 | `record_entry_activity` writes a room activity event for a linked habit without checking the user is still a room member | idea | |
+| 32 | Room admin member view (`/rooms/{r}/members/{m}/habits/{id}` and its `/stats/all`) returns the member's private personal habit when its id equals a room habit id in that room: `get_owned` runs before the room lookup | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
