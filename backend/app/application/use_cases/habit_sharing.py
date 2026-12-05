@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
-from app.domain.errors import ValidationError
+from app.domain.errors import NotFoundError, ValidationError
 from app.infrastructure.db.tables import HabitRow
 from app.infrastructure.repositories.friend_repo import FriendRepo
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
@@ -48,6 +48,17 @@ async def set_sharing(
     repo = HabitShareRepo(session)
     await repo.replace(habit, all_friends, wanted)
     return habit.share_all_friends, await repo.friend_ids(habit)
+
+
+async def visible_habit(
+    session: AsyncSession, owner_id: int, viewer_id: int, habit_id: int
+) -> HabitRow:
+    habit = None
+    if await FriendRepo(session).are_friends(owner_id, viewer_id):
+        habit = await HabitShareRepo(session).visible_habit(owner_id, viewer_id, habit_id)
+    if habit is None:
+        raise NotFoundError("Habit not found")
+    return habit
 
 
 def _done(habit: HabitRow, value: int) -> bool:
