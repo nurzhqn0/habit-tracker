@@ -76,3 +76,58 @@ test("edit clicked before the habit has loaded still opens the share controls", 
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByRole("switch", { name: "All friends" })).toBeVisible();
 });
+
+const SHARES = [
+  { habit_id: 11, name: "Read", color: 3, shared: false, all_friends: false },
+  { habit_id: 12, name: "Swim", color: 5, shared: true, all_friends: false },
+  { habit_id: 13, name: "Walk", color: 7, shared: false, all_friends: true },
+];
+
+async function openBobWithShares(page: Page) {
+  await mockGet(page, /\/api\/v1\/friends\/9999$/, {
+    ...BOB, friend_count: 1, summary: null, shared_habits: [],
+  });
+  await mockGet(page, /\/api\/v1\/friends\/9999\/shares$/, SHARES);
+  await mockGet(page, /\/api\/v1\/friends$/, [BOB]);
+  await login(page);
+  await page.locator("a:visible", { hasText: /^Profile$/ }).first().click();
+  await page.getByRole("link", { name: /Bob/ }).click();
+  await page.waitForURL("**/app/friends/9999");
+}
+
+test("flipping a share switch saves it at once", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route(/\/api\/v1\/friends\/9999\/shares\/\d+$/, (route) => {
+    calls.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    return route.fulfill({ status: 204, headers: CORS });
+  });
+  await openBobWithShares(page);
+
+  await expect(page.getByText("You share with Bob")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Swim" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Walk" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Walk" })).toBeDisabled();
+  await expect(page.getByTestId("friend-share-row").filter({ hasText: "Walk" })).toContainText("All friends");
+
+  await page.getByRole("switch", { name: "Read" }).click();
+  await expect(page.getByRole("switch", { name: "Read" })).toBeChecked();
+  await page.getByRole("switch", { name: "Swim" }).click();
+  await expect(page.getByRole("switch", { name: "Swim" })).not.toBeChecked();
+
+  await expect.poll(() => calls).toEqual([
+    "PUT /api/v1/friends/9999/shares/11",
+    "DELETE /api/v1/friends/9999/shares/12",
+  ]);
+});
+
+test("a failed share request flips the switch back", async ({ page }) => {
+  await page.route(/\/api\/v1\/friends\/9999\/shares\/\d+$/, (route) =>
+    route.fulfill({ status: 500, json: { detail: "boom" }, headers: CORS }),
+  );
+  await openBobWithShares(page);
+
+  await page.getByRole("switch", { name: "Read" }).click();
+
+  await expect(page.getByText("Could not update sharing", { exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Read" })).not.toBeChecked();
+});

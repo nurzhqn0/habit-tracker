@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import habit_math
-from app.domain.errors import ValidationError
+from app.domain.errors import NotFoundError, ValidationError
 from app.infrastructure.db.tables import HabitRow
 from app.infrastructure.repositories.friend_repo import FriendRepo
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
@@ -48,6 +48,30 @@ async def set_sharing(
     repo = HabitShareRepo(session)
     await repo.replace(habit, all_friends, wanted)
     return habit.share_all_friends, await repo.friend_ids(habit)
+
+
+async def _require_friend(session: AsyncSession, user_id: int, friend_id: int) -> None:
+    if not await FriendRepo(session).are_friends(user_id, friend_id):
+        raise NotFoundError("Friend not found")
+
+
+async def shares_with_friend(
+    session: AsyncSession, user_id: int, friend_id: int
+) -> list[tuple[HabitRow, bool]]:
+    await _require_friend(session, user_id, friend_id)
+    return await HabitShareRepo(session).shares_with(user_id, friend_id)
+
+
+async def share_with_friend(session: AsyncSession, user_id: int, friend_id: int, habit_id: int) -> None:
+    await _require_friend(session, user_id, friend_id)
+    habit = await HabitRepo(session).get_owned(habit_id, user_id)
+    await HabitShareRepo(session).add(habit, friend_id)
+
+
+async def unshare_with_friend(session: AsyncSession, user_id: int, friend_id: int, habit_id: int) -> None:
+    await _require_friend(session, user_id, friend_id)
+    habit = await HabitRepo(session).get_owned(habit_id, user_id)
+    await HabitShareRepo(session).remove(habit, friend_id)
 
 
 def _done(habit: HabitRow, value: int) -> bool:

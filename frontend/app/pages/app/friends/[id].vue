@@ -167,6 +167,8 @@ async function remove() {
             </li>
           </ul>
         </UCard>
+
+        <FriendsShareCard :friend-id="friendId" :name="profile.first_name" />
       </div>
 
       <ConfirmModal

@@ -52,6 +52,14 @@ class FriendProfileOut(BaseModel):
     shared_habits: list[SharedHabitOut]
 
 
+class FriendShareOut(BaseModel):
+    habit_id: int
+    name: str
+    color: int
+    shared: bool
+    all_friends: bool
+
+
 class FriendRequestIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
 

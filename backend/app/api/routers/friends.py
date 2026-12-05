@@ -10,6 +10,7 @@ from app.api.schemas.friends import (
     FriendRequestOut,
     FriendRequestResultOut,
     FriendRequestsOut,
+    FriendShareOut,
     FriendSummaryOut,
     SharedHabitOut,
 )
@@ -154,6 +155,27 @@ async def friend_profile(user_id: int, user: CurrentUserDep, session: SessionDep
             for item in items
         ],
     )
+
+
+@router.get("/{user_id}/shares", response_model=list[FriendShareOut])
+async def list_shares(user_id: int, user: CurrentUserDep, session: SessionDep) -> list[FriendShareOut]:
+    return [
+        FriendShareOut(
+            habit_id=habit.id, name=habit.name, color=habit.color,
+            shared=shared, all_friends=habit.share_all_friends,
+        )
+        for habit, shared in await sharing_uc.shares_with_friend(session, user.id, user_id)
+    ]
+
+
+@router.put("/{user_id}/shares/{habit_id}", status_code=204)
+async def share_habit(user_id: int, habit_id: int, user: CurrentUserDep, session: SessionDep) -> None:
+    await sharing_uc.share_with_friend(session, user.id, user_id, habit_id)
+
+
+@router.delete("/{user_id}/shares/{habit_id}", status_code=204)
+async def unshare_habit(user_id: int, habit_id: int, user: CurrentUserDep, session: SessionDep) -> None:
+    await sharing_uc.unshare_with_friend(session, user.id, user_id, habit_id)
 
 
 @router.delete("/{user_id}", status_code=204)

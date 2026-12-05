@@ -38,6 +38,30 @@ class HabitShareRepo:
             )
         await self.session.commit()
 
+    async def shares_with(self, owner_id: int, friend_id: int) -> list[tuple[HabitRow, bool]]:
+        shared = exists().where(HabitShareRow.habit_id == HabitRow.id, HabitShareRow.user_id == friend_id)
+        query = (
+            select(HabitRow, shared)
+            .where(HabitRow.user_id == owner_id)
+            .order_by(HabitRow.position, HabitRow.id)
+        )
+        return [(habit, bool(is_shared)) for habit, is_shared in await self.session.execute(query)]
+
+    async def add(self, habit: HabitRow, friend_id: int) -> None:
+        pair = select(literal(habit.id), literal(friend_id)).where(_friends_with(habit.user_id, friend_id))
+        await self.session.execute(
+            insert(HabitShareRow)
+            .from_select(["habit_id", "user_id"], pair)
+            .on_conflict_do_nothing()
+        )
+        await self.session.commit()
+
+    async def remove(self, habit: HabitRow, friend_id: int) -> None:
+        await self.session.execute(
+            delete(HabitShareRow).where(HabitShareRow.habit_id == habit.id, HabitShareRow.user_id == friend_id)
+        )
+        await self.session.commit()
+
     async def visible_to(self, owner_id: int, viewer_id: int) -> list[HabitRow]:
         shared_with_viewer = select(HabitShareRow.habit_id).where(HabitShareRow.user_id == viewer_id)
         query = (
