@@ -135,6 +135,24 @@ async def test_stats_cross_user_denied(client):
     assert response.status_code == 404
 
 
+async def test_room_habit_stats_require_membership(client):
+    owner = bearer(await login(client, 3009))
+    member = bearer(await login(client, 3010))
+    outsider = bearer(await login(client, 3011))
+    room = (await client.post("/rooms", json={"name": "Crew"}, headers=owner)).json()
+    await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=member)
+    room_habit = (
+        await client.post(f"/rooms/{room['id']}/habits", json={"name": "Meditate"}, headers=owner)
+    ).json()
+
+    assert (await client.get("/habits", headers=outsider)).json() == []
+    denied = await client.get(f"/habits/{room_habit['id']}/stats/all", headers=outsider)
+    assert denied.status_code == 404
+
+    for headers in (owner, member):
+        assert "overview" in await stats(client, headers, room_habit["id"])
+
+
 
 async def test_bundle_carries_every_card_for_both_habit_kinds(client):
     headers = bearer(await login(client, 3100))
