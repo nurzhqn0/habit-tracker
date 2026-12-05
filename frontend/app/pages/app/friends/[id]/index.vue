@@ -145,25 +145,29 @@ async function remove() {
             <li
               v-for="habit in profile.shared_habits"
               :key="habit.id"
-              class="flex items-center gap-3 py-3"
               data-testid="shared-habit-row"
             >
-              <ScoreRing :score="habit.score" :color="paletteColor(habit.color)" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate font-medium text-highlighted">{{ habit.name }}</p>
-                <p v-if="habit.streak >= 1" class="flex items-center gap-0.5 text-xs text-muted">
-                  <UIcon name="i-lucide-flame" class="size-3 text-warning" />
-                  {{ habit.streak }}
-                </p>
-              </div>
-              <div class="flex shrink-0 gap-1" aria-hidden="true">
-                <span
-                  v-for="(done, index) in habit.last7_done"
-                  :key="index"
-                  class="size-3 rounded-full bg-accented"
-                  :style="done ? { backgroundColor: paletteColor(habit.color) } : undefined"
-                />
-              </div>
+              <NuxtLink
+                :to="`/app/friends/${friendId}/habits/${habit.id}`"
+                class="flex items-center gap-3 py-3"
+              >
+                <ScoreRing :score="habit.score" :color="paletteColor(habit.color)" />
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium text-highlighted">{{ habit.name }}</p>
+                  <p v-if="habit.streak >= 1" class="flex items-center gap-0.5 text-xs text-muted">
+                    <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                    {{ habit.streak }}
+                  </p>
+                </div>
+                <div class="flex shrink-0 gap-1" aria-hidden="true">
+                  <span
+                    v-for="(done, index) in habit.last7_done"
+                    :key="index"
+                    class="size-3 rounded-full bg-accented"
+                    :style="done ? { backgroundColor: paletteColor(habit.color) } : undefined"
+                  />
+                </div>
+              </NuxtLink>
             </li>
           </ul>
         </UCard>
