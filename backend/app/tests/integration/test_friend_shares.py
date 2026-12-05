@@ -1,6 +1,8 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
-from app.infrastructure.db.tables import HabitShareRow
+from app.infrastructure.db.tables import HabitRow, HabitShareRow
+from app.infrastructure.repositories.habit_repo import HabitRepo
+from app.infrastructure.repositories.share_repo import HabitShareRepo
 from app.tests.integration.test_friends import befriend, make_users
 from app.tests.integration.test_shared_habits import make_habit, profile, share, shared_names
 
@@ -100,3 +102,19 @@ async def test_put_and_delete_on_another_users_habit_get_404(client):
     assert await rows_for(client, theirs) == 0
     assert (await profile(client, a, b_id))["shared_habits"] == []
     assert a_id != b_id
+
+
+async def test_add_inserts_nothing_when_the_habit_is_deleted_after_it_was_loaded(client):
+    [(a, a_id), (b, b_id)] = await make_users(client, 8560, 8561)
+    await befriend(client, a, b)
+    habit_id = await make_habit(client, a, "Doomed")
+
+    async with client.session_factory() as session:
+        habit = await HabitRepo(session).get_owned(habit_id, a_id)
+        async with client.session_factory() as rival:
+            await rival.execute(delete(HabitRow).where(HabitRow.id == habit_id))
+            await rival.commit()
+
+        await HabitShareRepo(session).add(habit, b_id)
+
+    assert await rows_for(client, habit_id) == 0

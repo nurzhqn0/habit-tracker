@@ -48,7 +48,9 @@ class HabitShareRepo:
         return [(habit, bool(is_shared)) for habit, is_shared in await self.session.execute(query)]
 
     async def add(self, habit: HabitRow, friend_id: int) -> None:
-        pair = select(literal(habit.id), literal(friend_id)).where(_friends_with(habit.user_id, friend_id))
+        pair = select(HabitRow.id, literal(friend_id)).where(
+            HabitRow.id == habit.id, _friends_with(habit.user_id, friend_id)
+        )
         await self.session.execute(
             insert(HabitShareRow)
             .from_select(["habit_id", "user_id"], pair)
