@@ -46,6 +46,14 @@ export interface FriendProfile {
   shared_habits: SharedHabit[];
 }
 
+export interface FriendShare {
+  habit_id: number;
+  name: string;
+  color: number;
+  shared: boolean;
+  all_friends: boolean;
+}
+
 export type FriendRequestStatus =
   | "sent"
   | "not_registered"
