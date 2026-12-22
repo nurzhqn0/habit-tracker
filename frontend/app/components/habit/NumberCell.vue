@@ -40,7 +40,7 @@ function save() {
     :class="reached ? 'font-bold' : 'text-dimmed'"
     :style="reached ? { color } : {}"
   >
-    {{ real !== null ? real : "–" }}
+    {{ real !== null ? real : "-" }}
   </div>
   <UPopover v-else v-model:open="open">
     <button
@@ -50,7 +50,7 @@ function save() {
       :style="reached ? { color } : {}"
       @click="openPopover"
     >
-      {{ real !== null ? real : "–" }}
+      {{ real !== null ? real : "-" }}
     </button>
 
     <template #content>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 const props = defineProps<{
   points: { date: string; value: number }[];
@@ -8,7 +8,7 @@ const props = defineProps<{
 
 const W = 640;
 const H = 160;
-const PAD = { top: 10, right: 8, bottom: 22, left: 34 };
+const PAD = { top: 10, right: 40, bottom: 22, left: 16 };
 
 const path = computed(() => {
   const pts = props.points;
@@ -26,6 +26,17 @@ const path = computed(() => {
 });
 
 const gridLines = [0, 0.25, 0.5, 0.75, 1];
+
+// Newest point is at the right edge: start scrolled to it on narrow screens.
+const scroller = ref<HTMLElement | null>(null);
+watch(
+  () => props.points,
+  async () => {
+    await nextTick();
+    if (scroller.value) scroller.value.scrollLeft = scroller.value.scrollWidth;
+  },
+  { immediate: true },
+);
 
 function yFor(value: number): number {
   return PAD.top + (H - PAD.top - PAD.bottom) * (1 - value);
@@ -47,16 +58,16 @@ const xLabels = computed(() => {
 </script>
 
 <template>
-  <div class="overflow-x-auto">
-    <svg :viewBox="`0 0 ${W} ${H}`" class="min-w-96 w-full">
+  <div ref="scroller" class="overflow-x-auto">
+    <svg :viewBox="`0 0 ${W} ${H}`" class="min-w-[640px] w-full">
       <g v-for="line in gridLines" :key="line">
         <line
           :x1="PAD.left" :x2="W - PAD.right" :y1="yFor(line)" :y2="yFor(line)"
           class="stroke-[var(--ui-border)]" stroke-width="1"
         />
         <text
-          :x="PAD.left - 6" :y="yFor(line) + 3"
-          text-anchor="end" class="fill-[var(--ui-text-dimmed)] text-[9px]"
+          :x="W - PAD.right + 6" :y="yFor(line) + 3"
+          class="fill-[var(--ui-text-dimmed)] text-[11px]"
         >
           {{ Math.round(line * 100) }}%
         </text>
@@ -65,7 +76,7 @@ const xLabels = computed(() => {
       <text
         v-for="label in xLabels" :key="label.x"
         :x="label.x" :y="H - 6" text-anchor="middle"
-        class="fill-[var(--ui-text-dimmed)] text-[9px]"
+        class="fill-[var(--ui-text-dimmed)] text-[11px]"
       >
         {{ label.label }}
       </text>

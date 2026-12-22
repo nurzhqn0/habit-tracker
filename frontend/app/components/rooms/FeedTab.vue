@@ -31,6 +31,15 @@ async function loadMore() {
 
 onMounted(refresh);
 
+function feedTime(createdAt: string): string {
+  return new Date(createdAt + "Z").toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function feedText(event: FeedEvent): string {
   switch (event.type) {
     case "entry_completed":
@@ -64,12 +73,12 @@ function feedText(event: FeedEvent): string {
         :alt="event.first_name"
         size="xs"
       />
-      <p class="text-default flex-1 text-sm">
+      <p class="text-default min-w-0 flex-1 text-sm wrap-anywhere">
         <span class="font-medium">{{ event.first_name }}</span>
         {{ feedText(event) }}
       </p>
-      <span class="text-dimmed text-xs tabular-nums">
-        {{ new Date(event.created_at + "Z").toLocaleString() }}
+      <span class="text-muted shrink-0 text-xs whitespace-nowrap tabular-nums">
+        {{ feedTime(event.created_at) }}
       </span>
     </div>
     <UButton

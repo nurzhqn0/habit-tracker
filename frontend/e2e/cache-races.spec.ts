@@ -206,7 +206,10 @@ test("room: a period change right after a revisit keeps the fresh room from the 
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.waitForURL("**/app/rooms/**");
     roomId = Number(page.url().split("/").pop());
-    await expect(page.getByRole("tab", { name: /Habits/ })).toBeVisible();
+    await page.getByRole("button", { name: "Add room habit" }).click();
+    await page.locator("form input").first().fill("Daily reading");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByTestId("room-habit-row")).toBeVisible();
     await page.waitForLoadState("networkidle");
     await nav(page, "Rooms");
     await page.waitForLoadState("networkidle");

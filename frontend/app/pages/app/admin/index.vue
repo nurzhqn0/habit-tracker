@@ -8,8 +8,8 @@ const toast = useToast();
 const { data: stats, refresh } = useCached("admin/stats", getAdminStats);
 
 const tabs = [
-  { label: "Users", icon: "i-lucide-user", slot: "users" as const },
-  { label: "Rooms", icon: "i-lucide-users", slot: "rooms" as const },
+  { label: "Users", slot: "users" as const },
+  { label: "Rooms", slot: "rooms" as const },
 ];
 
 onMounted(() =>
@@ -33,17 +33,14 @@ onMounted(() =>
           <AdminStatCard
             label="Users"
             :value="stats?.total_users ?? null"
-            icon="i-lucide-user"
           />
           <AdminStatCard
             label="Rooms"
             :value="stats?.total_rooms ?? null"
-            icon="i-lucide-users"
           />
           <AdminStatCard
             label="Habits"
             :value="stats?.total_habits ?? null"
-            icon="i-lucide-list-checks"
           />
         </div>
 

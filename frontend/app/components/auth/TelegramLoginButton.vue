@@ -159,7 +159,7 @@ onUnmounted(() => clearTimeout(loadTimer));
           @click="mountWidget"
         />
         <p class="max-w-xs text-center text-xs text-muted">
-          The Telegram widget could not load — check your connection or ad blocker.
+          The Telegram widget could not load. Check your connection or ad blocker.
         </p>
       </template>
     </template>

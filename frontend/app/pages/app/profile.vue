@@ -221,7 +221,7 @@ async function rotate() {
               v-model="searchName"
               class="flex-1"
               icon="i-lucide-at-sign"
-              placeholder="Find a friend by @username"
+              placeholder="Telegram username"
               autocapitalize="none"
               autocomplete="off"
               :maxlength="64"

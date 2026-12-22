@@ -57,7 +57,7 @@ onMounted(() =>
       <div v-else-if="detail" class="flex flex-col gap-6">
         <UCard>
           <div class="flex flex-col gap-2">
-            <p class="text-highlighted font-semibold">{{ detail.room.name }}</p>
+            <p class="text-highlighted font-semibold wrap-anywhere">{{ detail.room.name }}</p>
             <p
               v-if="detail.room.description"
               class="text-muted text-sm whitespace-pre-line"
@@ -66,10 +66,10 @@ onMounted(() =>
             </p>
             <div class="text-muted flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <span>
-                created
+                Created
                 {{ new Date(detail.room.created_at).toLocaleDateString() }}
               </span>
-              <span class="font-mono">code: {{ detail.room.invite_code }}</span>
+              <span class="font-mono">Code: {{ detail.room.invite_code }}</span>
             </div>
           </div>
         </UCard>
@@ -121,7 +121,7 @@ onMounted(() =>
                   @{{ member.username }}
                 </p>
               </div>
-              <UBadge :label="member.role" variant="subtle" size="sm" />
+              <UBadge :label="member.role" color="neutral" variant="subtle" size="sm" class="capitalize" />
               <span class="text-muted text-xs tabular-nums">
                 {{ new Date(member.joined_at).toLocaleDateString() }}
               </span>
@@ -158,10 +158,7 @@ onMounted(() =>
                 </p>
               </div>
               <span class="text-muted text-xs tabular-nums">
-                {{ habit.freq_num }}/{{ habit.freq_den }}d
-                <template v-if="habit.type === 1">
-                  · {{ habit.target_value }} {{ habit.unit }}
-                </template>
+                {{ frequencyLabel(habit) }}<template v-if="habit.type === 1">, {{ habit.target_value }} {{ habit.unit }}</template>
               </span>
             </div>
           </div>

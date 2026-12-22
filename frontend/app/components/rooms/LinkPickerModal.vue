@@ -42,7 +42,7 @@ async function link(habitId: number | null) {
 function linkTypeLabel(picked: RoomHabitWithLink): string {
   if (picked.habit.type !== 1) return "Yes / No";
   const direction = picked.habit.target_type === 0 ? "at least" : "at most";
-  return `Measurable · ${direction} ${picked.habit.target_value} ${picked.habit.unit}`.trim();
+  return `Measurable, ${direction} ${picked.habit.target_value} ${picked.habit.unit}`.trim();
 }
 </script>
 
@@ -64,7 +64,7 @@ function linkTypeLabel(picked: RoomHabitWithLink): string {
         </p>
 
         <template v-if="myHabits.length">
-          <p class="text-dimmed text-xs font-semibold tracking-wide uppercase">
+          <p class="text-default text-sm font-medium">
             Select an existing personal habit
           </p>
           <div class="flex flex-col gap-2">
