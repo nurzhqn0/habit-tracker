@@ -84,7 +84,7 @@ To replay a path on the real app, start it with the `verify` skill and use Playw
 
 ## What is broken today
 
-No screen has a logout button today: only the store action `logout` exists. Findings 1, 3 and 4 need one, or another caller of it. Finding 2 does not: the Mini App signs in each time it opens, also over an existing session.
+No screen has a logout button today: only the store action `logout` exists. Findings 1 and 4 need one, or another caller of it. Findings 2 and 3 can happen without: the Mini App signs in each time it opens, also over an existing session, and a page load can carry a token that is already dead, for example after finding 5.
 
 All six were reproduced on the real code at the sync commit. Findings 1 to 5 each have a `finding-*.cfg` that must keep failing until the code is fixed. Finding 6 is outside the model.
 
