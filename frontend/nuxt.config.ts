@@ -6,7 +6,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: "en" },
-      titleTemplate: (title?: string) => (title ? `${title} · HabitFlow` : "HabitFlow — Make consistency visible"),
+      titleTemplate: (title?: string) => (title ? `${title} · HabitFlow` : "HabitFlow: habit tracker for Telegram"),
       meta: [
         {
           name: "viewport",
@@ -15,7 +15,7 @@ export default defineNuxtConfig({
         {
           name: "description",
           content:
-            "Track yes/no and measurable habits, watch your habit strength grow, and stay accountable with friends — with reminders delivered by Telegram.",
+            "Track yes/no and measurable habits with friends, and get reminders from a Telegram bot.",
         },
         { name: "theme-color", content: "#111111" },
       ],
