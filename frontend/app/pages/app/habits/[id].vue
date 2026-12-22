@@ -263,7 +263,7 @@ async function onDelete() {
             <template #header>
               <p class="text-highlighted font-semibold">Best days</p>
             </template>
-            <ChartsWeekdayChart :weekdays="weekdays" :color="color" />
+            <ChartsWeekdayChart :weekdays="weekdays" :color="color" :is-numerical="habit.type === 1" />
           </UCard>
         </div>
 

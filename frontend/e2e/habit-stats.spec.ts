@@ -36,3 +36,25 @@ test("a habit page loads its stats in one request, and a toggle refetches once",
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await page.waitForURL("**/app");
 });
+
+test("best days shows measured values in the habit's unit", async ({ page }) => {
+  await login(page);
+  const token = (await page.context().cookies()).find((c) => c.name === "hf_access")!.value;
+  const headers = { authorization: `Bearer ${token}` };
+  const habits = "http://localhost:8210/api/v1/habits";
+  const today = new Date().toISOString().slice(0, 10);
+  const { id } = await (
+    await page.request.post(habits, {
+      headers,
+      data: { name: "Weekday pages", type: 1, color: 11, freq_num: 1, freq_den: 1, target_type: 0, target_value: 20, unit: "pages" },
+    })
+  ).json();
+  await page.request.put(`${habits}/${id}/entries/${today}`, { headers, data: { value: 24500 } });
+
+  await page.goto(`/app/habits/${id}`);
+  const card = page.locator('[data-slot="root"]').filter({ has: page.getByText("Best days", { exact: true }) }).last();
+  await expect(card.getByText("24.5", { exact: true })).toBeVisible();
+  await expect(card.getByText("24500")).toHaveCount(0);
+
+  await page.request.delete(`${habits}/${id}`, { headers });
+});

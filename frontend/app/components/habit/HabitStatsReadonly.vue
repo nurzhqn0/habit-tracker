@@ -74,7 +74,7 @@ const color = computed(() => paletteColor(s.habit?.color ?? 8));
         <template #header>
           <p class="text-highlighted font-semibold">Best days</p>
         </template>
-        <ChartsWeekdayChart :weekdays="s.weekdays" :color="color" />
+        <ChartsWeekdayChart :weekdays="s.weekdays" :color="color" :is-numerical="s.habit.type === 1" />
       </UCard>
     </div>
 
