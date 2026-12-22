@@ -21,11 +21,14 @@
 }
 
 /* Light mode accents are darker than the defaults so button text reaches 4.5:1.
-   Plain primary-700 misses it on the subtle button tint (4.47:1). */
+   Plain primary-700 misses it on the subtle button tint (4.47:1). Warning goes to 800
+   because an alert description is drawn at 90% opacity on the tint. */
 html:not(.dark) {
   --ui-bg: #fbfbfa;
   --ui-primary: color-mix(in oklab, var(--ui-color-primary-700) 85%, var(--ui-color-primary-800));
-  --ui-success: var(--ui-color-success-700);
+  --ui-success: color-mix(in oklab, var(--ui-color-success-700) 65%, var(--ui-color-success-800));
+  --ui-info: var(--ui-color-info-700);
+  --ui-warning: var(--ui-color-warning-800);
   --ui-error: var(--ui-color-error-600);
 }
 

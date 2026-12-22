@@ -28,6 +28,7 @@ onMounted(() =>
       v-model="search"
       icon="i-lucide-search"
       placeholder="Search by name or username"
+      aria-label="Search by name or username"
       class="max-w-sm"
     />
 

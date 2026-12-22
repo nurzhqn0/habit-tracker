@@ -57,7 +57,7 @@ async function accept() {
     <template v-else>
       <UAvatar :src="card.photo_url" :alt="card.first_name" size="3xl" />
       <div>
-        <p class="text-lg font-semibold text-highlighted">{{ card.first_name }}</p>
+        <h1 class="text-lg font-semibold text-highlighted">{{ card.first_name }}</h1>
         <p v-if="card.username" class="text-sm text-muted">@{{ card.username }}</p>
       </div>
       <p v-if="card.is_self" class="text-sm text-muted">This is your own invite link.</p>

@@ -9,6 +9,7 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
 ];
 const BOB = { id: 9999, first_name: "Bob", username: "bob", photo_url: "", since: "2026-01-01T00:00:00" };
+const CAROL = { user_id: 9998, first_name: "Carol", username: "carol", photo_url: null, role: "member", joined_at: BOB.since };
 
 const LONG_ROOM = `Screens room ${"unbroken".repeat(8)}`;
 
@@ -97,14 +98,41 @@ interface Screen {
   path: () => string;
   ready: (page: Page) => ReturnType<Page["locator"]>;
   open?: (page: Page) => Promise<void>;
+  /** A state the seeded backend cannot give, or a request that must not reach it. Held for this screen only. */
+  mock?: [RegExp, Parameters<Page["route"]>[1]];
   gridScrollsSideways?: boolean;
   centered?: boolean;
+  /** Left under the pointer while the screen is measured. */
+  hover?: (page: Page) => ReturnType<Page["locator"]>;
 }
 
 const stats = (page: Page) => page.getByText("Best streaks");
 const tab = (name: string) => (page: Page) => page.getByRole("tab", { name }).click();
 const room = () => `/app/rooms/${seed.room}`;
 const invalid = (page: Page) => page.getByText("Invite link is invalid or expired");
+
+async function customFrequency(page: Page) {
+  await page.getByRole("dialog").getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "Custom…" }).click();
+}
+
+/** The invite is mocked, so no message goes out. */
+const inviteResults = ["not_linked", "not_registered", "already_member", "sent"].map(
+  (status): Screen => ({
+    name: `room invite ${status}`,
+    path: room,
+    mock: [
+      /\/rooms\/\d+\/invite$/,
+      (route) => route.fulfill({ json: { status, username: "bob", link: "" }, headers: CORS }),
+    ],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Invite" }).click();
+      await p.getByPlaceholder("@username").fill("bob");
+      await p.getByRole("button", { name: "Send", exact: true }).click();
+    },
+    ready: (p) => p.getByRole("dialog").getByText(/@bob /),
+  }),
+);
 
 const SCREENS: Screen[] = [
   { name: "habits", path: () => "/app", ready: (p) => p.getByTestId("habit-row").filter({ hasText: "Screens pages" }) },
@@ -113,6 +141,27 @@ const SCREENS: Screen[] = [
     path: () => "/app",
     open: (p) => p.getByRole("button", { name: "New habit" }).click(),
     ready: (p) => p.getByPlaceholder("e.g. Meditate"),
+  },
+  {
+    name: "create habit, custom frequency",
+    path: () => "/app",
+    open: async (p) => {
+      await p.getByRole("button", { name: "New habit" }).click();
+      await customFrequency(p);
+    },
+    ready: (p) => p.getByRole("dialog").getByText("times per"),
+  },
+  {
+    name: "hovered number below target",
+    path: () => "/app",
+    ready: (p) => p.getByTestId("habit-row").filter({ hasText: "Screens pages" }),
+    hover: (p) => p.getByRole("button", { name: /^Screens pages, .*: 10 pages$/ }),
+  },
+  {
+    name: "number popover on a day with a value",
+    path: () => "/app",
+    open: (p) => p.getByRole("button", { name: /^Screens pages, .*: 25 pages$/ }).click(),
+    ready: (p) => p.getByRole("button", { name: "Save" }),
   },
   {
     name: "habit reminder",
@@ -125,16 +174,56 @@ const SCREENS: Screen[] = [
   },
   { name: "yes/no habit", path: () => `/app/habits/${seed.yesNo}`, ready: stats },
   { name: "measurable habit", path: () => `/app/habits/${seed.measured}`, ready: stats },
+  {
+    name: "habit value dialog on a day with a value",
+    path: () => `/app/habits/${seed.measured}`,
+    open: (p) => p.locator(`button[title="${dayKey(0)}"]`).click(),
+    ready: (p) => p.getByRole("dialog").getByRole("button", { name: "Save" }),
+  },
   { name: "rooms", path: () => "/app/rooms", ready: (p) => p.getByRole("link", { name: /Screens room/ }) },
   { name: "room habits", path: room, ready: (p) => p.getByTestId("room-habit-row") },
+  {
+    name: "room habit form, custom frequency and reminder",
+    path: room,
+    open: async (p) => {
+      await p.getByRole("button", { name: "Add room habit" }).first().click();
+      await customFrequency(p);
+      await p.getByRole("dialog").getByRole("switch").first().click();
+    },
+    ready: (p) => p.getByRole("dialog").locator('input[type="time"]'),
+  },
   { name: "room leaderboard", path: room, open: tab("Leaderboard"), ready: (p) => p.getByText("(you)") },
   { name: "room feed", path: room, open: tab("Feed"), ready: (p) => p.getByText(/added room habit/) },
-  { name: "room members", path: room, open: tab("Members"), ready: (p) => p.getByRole("tabpanel").getByText("@testuser") },
+  {
+    name: "room members",
+    path: room,
+    open: tab("Members"),
+    ready: (p) => p.getByRole("tabpanel").getByText("@testuser"),
+    hover: (p) => p.getByRole("tabpanel").getByText("@testuser"),
+  },
   {
     name: "room invite",
     path: room,
     open: (p) => p.getByRole("button", { name: "Invite" }).click(),
     ready: (p) => p.getByText(/Invite by Telegram username/),
+  },
+  ...inviteResults,
+  {
+    name: "transfer ownership dialog",
+    path: room,
+    mock: [
+      /\/rooms\/\d+\/members$/,
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: [...(await response.json()), CAROL] });
+      },
+    ],
+    open: async (p) => {
+      await tab("Members")(p);
+      await p.getByRole("button", { name: "Member menu" }).click();
+      await p.getByRole("menuitem", { name: "Transfer ownership" }).click();
+    },
+    ready: (p) => p.getByRole("dialog").getByRole("button", { name: "Transfer ownership" }),
   },
   {
     name: "room member",
@@ -144,15 +233,50 @@ const SCREENS: Screen[] = [
   },
   { name: "member habit", path: () => `${room()}/members/${seed.me}/habits/${seed.roomHabit}`, ready: stats },
   { name: "profile", path: () => "/app/profile", ready: (p) => p.getByTestId("friend-row") },
+  {
+    name: "rotate invite link dialog",
+    path: () => "/app/profile",
+    open: (p) => p.getByRole("button", { name: "Rotate invite link" }).click(),
+    ready: (p) => p.getByRole("dialog").getByRole("button", { name: "Rotate", exact: true }),
+  },
+  {
+    name: "friend invite",
+    path: () => "/app/friends/join/good",
+    mock: [
+      /\/friends\/invite\/good$/,
+      (route) =>
+        route.fulfill({ json: { ...BOB, is_self: false, already_friends: false }, headers: CORS }),
+    ],
+    ready: (p) => p.getByRole("button", { name: "Add friend" }),
+  },
+  { name: "not a friend", path: () => "/app/friends/8888", ready: (p) => p.getByText("You are not friends with this user") },
   { name: "friend", path: () => "/app/friends/9999", ready: (p) => p.getByTestId("shared-habit-row") },
   { name: "friend habit", path: () => "/app/friends/9999/habits/1", ready: stats },
   { name: "settings", path: () => "/app/settings", ready: (p) => p.getByText("Appearance & tracking") },
-  { name: "admin users", path: () => "/app/admin", ready: (p) => p.getByRole("tabpanel").getByText("@testuser") },
+  {
+    name: "settings with the bot linked",
+    path: () => "/app/settings",
+    mock: [
+      /\/api\/v1\/me$/,
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), bot_linked: true } });
+      },
+    ],
+    ready: (p) => p.getByText("The bot can send you reminders"),
+  },
+  {
+    name: "admin users",
+    path: () => "/app/admin",
+    ready: (p) => p.getByRole("tabpanel").getByText("@testuser"),
+    hover: (p) => p.getByRole("tabpanel").getByText("@testuser"),
+  },
   {
     name: "admin rooms",
     path: () => "/app/admin",
     open: tab("Rooms"),
     ready: (p) => p.getByRole("tabpanel").getByText("Screens room"),
+    hover: (p) => p.getByRole("tabpanel").getByText("Screens room"),
   },
   {
     name: "admin user",
@@ -160,7 +284,12 @@ const SCREENS: Screen[] = [
     ready: (p) => p.getByRole("link", { name: /Screens pages/ }),
     gridScrollsSideways: true,
   },
-  { name: "admin room", path: () => `/app/admin/rooms/${seed.room}`, ready: (p) => p.getByText("Screens room habit") },
+  {
+    name: "admin room",
+    path: () => `/app/admin/rooms/${seed.room}`,
+    ready: (p) => p.getByText("Screens room habit"),
+    hover: (p) => p.getByText("Screens room habit"),
+  },
   { name: "invalid room join", path: () => "/app/rooms/join/nope", ready: invalid, centered: true },
   { name: "invalid friend join", path: () => "/app/friends/join/nope", ready: invalid, centered: true },
   { name: "not found", path: () => "/nope", ready: (p) => p.getByRole("heading", { name: "Page not found" }) },
@@ -174,7 +303,7 @@ async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
-/** Visible text, SVG text and field placeholders included, that is under 11px or under 4.5:1.
+/** Visible text, SVG text, field values and placeholders included, that is under 11px or under 4.5:1.
  *  Text in disabled controls is exempt from contrast. */
 function textProblems(page: Page) {
   return page.evaluate(() => {
@@ -214,8 +343,11 @@ function textProblems(page: Page) {
       const el = walker.currentNode.parentElement!;
       if (label) texts.push([el, label, getComputedStyle(el)[el instanceof SVGElement ? "fill" : "color"]]);
     }
-    for (const field of document.querySelectorAll<HTMLInputElement>("input[placeholder], textarea[placeholder]")) {
-      if (!field.value) texts.push([field, field.placeholder, getComputedStyle(field, "::placeholder").color]);
+    const fields = "input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), textarea";
+    for (const field of document.querySelectorAll<HTMLInputElement>(fields)) {
+      const pseudo = !field.value && field.placeholder ? "::placeholder" : null;
+      const label = field.value || field.placeholder || `${field.type} field`;
+      texts.push([field, label, getComputedStyle(field, pseudo).color]);
     }
 
     const problems: string[] = [];
@@ -263,7 +395,10 @@ async function accessibilityProblems(page: Page) {
   const exposed = nodes.filter((node) => !node.ignored);
   const problems: string[] = [];
   for (const node of exposed) {
-    if (!CONTROL_ROLES.has(node.role?.value) || String(node.name?.value ?? "").trim()) continue;
+    if (!CONTROL_ROLES.has(node.role?.value)) continue;
+    // A placeholder is gone once a value is typed, so it does not name a field.
+    const source = node.name?.sources?.find((s) => s.value && !s.superseded);
+    if (String(node.name?.value ?? "").trim() && source?.type !== "placeholder") continue;
     const { node: dom } = await cdp.send("DOM.describeNode", { backendNodeId: node.backendDOMNodeId! });
     problems.push(`no name: ${node.role!.value} <${dom.localName} ${(dom.attributes ?? []).join(" ").slice(0, 100)}>`);
   }
@@ -275,8 +410,8 @@ async function accessibilityProblems(page: Page) {
 }
 
 /** What is wrong with the screen as it stands. Text is measured in the light and the dark theme.
- *  Every control needs an accessible name, the page one <main> and headings that start at level 1
- *  without a skip. Also no dashes, sideways overflow or components that did not resolve. */
+ *  Every control needs an accessible name, the page one <main> and headings, none empty, that start
+ *  at level 1 without a skip. Also no dashes, sideways overflow or components that did not resolve. */
 async function audit(page: Page, gridScrollsSideways: boolean) {
   const layout = await page.evaluate((gridScrollsSideways) => {
     const problems: string[] = [];
@@ -302,9 +437,15 @@ async function audit(page: Page, gridScrollsSideways: boolean) {
 
     const mains = document.querySelectorAll("main").length;
     if (mains !== 1) problems.push(`${mains} <main> elements`);
-    const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
-      .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
-      .map((el) => Number(el.localName[1]));
+    const levels: number[] = [];
+    for (const el of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+      // An open dialog hides the page behind it with data-aria-hidden, and those headings still count.
+      if (!el.checkVisibility({ checkVisibilityCSS: true }) || el.closest('[aria-hidden="true"]:not([data-aria-hidden])')) {
+        continue;
+      }
+      if (el.textContent!.trim()) levels.push(Number(el.localName[1]));
+      else problems.push(`empty ${el.localName}`);
+    }
     if (levels[0] !== 1) problems.push(`headings start at ${levels[0] ? `h${levels[0]}` : "nothing"}`);
     levels.forEach((level, i) => {
       if (i && level > levels[i - 1]! + 1) problems.push(`headings skip from h${levels[i - 1]} to h${level}`);
@@ -338,19 +479,37 @@ for (const viewport of VIEWPORTS) {
     await check("logged out");
     await expect(page.getByRole("button", { name: "New habit" })).toHaveCount(0);
 
+    await page.goto("/auth/callback");
+    await expect(page.getByText("Login was cancelled")).toBeVisible();
+    await settle(page);
+    await check("login callback without a code");
+
+    // An exchange that never answers holds the other state of the page.
+    const exchange = /\/auth\/telegram\/code$/;
+    await page.route(exchange, () => {});
+    await page.evaluate(() => sessionStorage.setItem("hf_tg_oidc", JSON.stringify({ verifier: "v", state: "s" })));
+    const exchanging = page.waitForRequest(exchange);
+    await page.goto("/auth/callback?code=c&state=s");
+    await exchanging;
+    await check("login callback signing in");
+    await page.unroute(exchange);
+
     await mockFriend(page);
     await login(page);
     for (const screen of SCREENS) {
       await test.step(screen.name, async () => {
+        if (screen.mock) await page.route(...screen.mock);
         await page.goto(screen.path());
         await settle(page);
         await screen.open?.(page);
         await expect(screen.ready(page).first(), screen.name).toBeVisible();
         await settle(page);
         await page.mouse.move(0, 0);
+        await screen.hover?.(page).first().hover();
         await page.waitForTimeout(400);
         await check(screen.name, screen.gridScrollsSideways);
         if (screen.centered) expect.soft(await offCenter(page), `${screen.name} off center`).toBeLessThanOrEqual(2);
+        if (screen.mock) await page.unroute(...screen.mock);
       });
     }
   });

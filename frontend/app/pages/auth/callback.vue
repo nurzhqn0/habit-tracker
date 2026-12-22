@@ -38,15 +38,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+  <main class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
     <template v-if="!error">
       <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-primary" />
-      <p class="text-muted">Signing you in with Telegram…</p>
+      <h1 class="text-muted">Signing you in with Telegram…</h1>
     </template>
     <template v-else>
       <UIcon name="i-lucide-circle-alert" class="size-8 text-error" />
-      <p class="max-w-xs text-muted">{{ error }}</p>
+      <h1 class="max-w-xs text-muted">{{ error }}</h1>
       <UButton to="/app" label="Back to app" color="neutral" variant="subtle" />
     </template>
-  </div>
+  </main>
 </template>

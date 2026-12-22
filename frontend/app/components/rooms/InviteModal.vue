@@ -113,7 +113,7 @@ const shareUrl = computed(() => {
         Invite by Telegram username. We'll message them if they've connected the HabitFlow bot.
       </p>
       <form class="flex gap-2" @submit.prevent="sendUsernameInvite">
-        <UInput v-model="username" placeholder="@username" class="flex-1" />
+        <UInput v-model="username" placeholder="@username" class="flex-1" aria-label="Telegram username" />
         <UButton
           type="submit"
           :loading="sendBusy"
