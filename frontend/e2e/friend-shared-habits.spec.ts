@@ -15,15 +15,22 @@ test("friend page colors the dots the server marks done, whatever the stored val
   await mockGet(page, /\/api\/v1\/friends\/9999$/, {
     ...BOB,
     friend_count: 1,
-    summary: { habits: 2, best_streak: 1, today_percent: 50 },
+    summary: { habits: 3, best_streak: 1, today_percent: 33 },
     shared_habits: [
       {
         id: 1, name: "Pages", color: 3, score: 0.5, streak: 1,
         last7: [-1, -1, -1, -1, -1, -1, 10000], last7_done: [false, false, false, false, false, false, true],
+        last7_skipped: [false, false, false, false, false, false, false],
       },
       {
         id: 2, name: "Run", color: 5, score: 0.1, streak: 0,
         last7: [-1, -1, -1, -1, -1, -1, 2], last7_done: [false, false, false, false, false, false, false],
+        last7_skipped: [false, false, false, false, false, false, false],
+      },
+      {
+        id: 3, name: "Swim", color: 7, score: 0.3, streak: 0,
+        last7: [-1, -1, -1, -1, -1, 3, 2], last7_done: [false, false, false, false, false, false, true],
+        last7_skipped: [false, false, false, false, false, true, false],
       },
     ],
   });
@@ -34,10 +41,23 @@ test("friend page colors the dots the server marks done, whatever the stored val
   await page.waitForURL("**/app/friends/9999");
 
   const rows = page.getByTestId("shared-habit-row");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   const colored = (name: string) => rows.filter({ hasText: name }).locator("span[style*='background-color']");
   await expect(colored("Pages")).toHaveCount(1);
   await expect(colored("Run")).toHaveCount(0);
+
+  const looks = await rows
+    .filter({ hasText: "Swim" })
+    .locator("span.rounded-full")
+    .evaluateAll((dots) =>
+      dots.map((dot) => {
+        const { backgroundColor, boxShadow } = getComputedStyle(dot);
+        return `${backgroundColor} ${boxShadow}`;
+      }),
+    );
+  const [empty, skipped, done] = [looks[0], looks[5], looks[6]];
+  expect(skipped).not.toBe(empty);
+  expect(skipped).not.toBe(done);
 });
 
 test("tapping a shared habit row opens the friend's read-only stats", async ({ page }) => {
@@ -54,6 +74,7 @@ test("tapping a shared habit row opens the friend's read-only stats", async ({ p
       {
         id: 1, name: "Pages", color: 3, score: 0.5, streak: 4,
         last7: [-1, -1, -1, 2, 2, 2, 2], last7_done: [false, false, false, true, true, true, true],
+        last7_skipped: [false, false, false, false, false, false, false],
       },
     ],
   });
