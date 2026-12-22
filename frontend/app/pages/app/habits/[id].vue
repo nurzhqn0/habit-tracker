@@ -185,7 +185,7 @@ async function onDelete() {
             {{ String(habit.reminder_hour).padStart(2, "0") }}:{{
               String(habit.reminder_min ?? 0).padStart(2, "0")
             }}
-            <span v-if="habit.is_linked" class="ml-1 text-[10px] opacity-75">(Room)</span>
+            <span v-if="habit.is_linked" class="ml-1 text-[11px]">(Room)</span>
           </UBadge>
           <UBadge
             v-if="habit.is_linked"
@@ -206,6 +206,7 @@ async function onDelete() {
               <p class="text-highlighted font-semibold">Score</p>
               <USelect
                 v-model="scoreBucket"
+                aria-label="Score period"
                 :items="BUCKETS"
                 size="sm"
                 class="w-28"
@@ -232,6 +233,7 @@ async function onDelete() {
             v-if="heatmap"
             :data="heatmap"
             :color="color"
+            :unit="habit.unit"
             @pick="onPickDay"
           />
         </UCard>
@@ -245,6 +247,7 @@ async function onDelete() {
                 </p>
                 <USelect
                   v-model="barBucket"
+                  :aria-label="habit.type === 1 ? 'Totals period' : 'Completions period'"
                   :items="BUCKETS.slice(1)"
                   size="sm"
                   class="w-28"
@@ -306,7 +309,7 @@ async function onDelete() {
               :key="note.date"
               class="flex gap-3 text-sm"
             >
-              <span class="text-dimmed shrink-0 tabular-nums">{{
+              <span class="text-muted shrink-0 tabular-nums">{{
                 note.date
               }}</span>
               <span class="text-default">{{ note.notes }}</span>

@@ -31,6 +31,7 @@ const color = computed(() => paletteColor(s.habit?.color ?? 8));
           <p class="text-highlighted font-semibold">Score</p>
           <USelect
             v-model="s.scoreBucket"
+            aria-label="Score period"
             :items="BUCKETS"
             size="sm"
             class="w-28"
@@ -44,7 +45,7 @@ const color = computed(() => paletteColor(s.habit?.color ?? 8));
       <template #header>
         <p class="text-highlighted font-semibold">History</p>
       </template>
-      <ChartsHistoryHeatmap v-if="s.heatmap" :data="s.heatmap" :color="color" />
+      <ChartsHistoryHeatmap v-if="s.heatmap" :data="s.heatmap" :color="color" :unit="s.habit.unit" />
     </UCard>
 
     <div class="grid gap-4 lg:grid-cols-2">
@@ -56,6 +57,7 @@ const color = computed(() => paletteColor(s.habit?.color ?? 8));
             </p>
             <USelect
               v-model="s.barBucket"
+              :aria-label="s.habit.type === 1 ? 'Totals period' : 'Completions period'"
               :items="BUCKETS.slice(1)"
               size="sm"
               class="w-28"
@@ -117,7 +119,7 @@ const color = computed(() => paletteColor(s.habit?.color ?? 8));
           :key="note.date"
           class="flex gap-3 text-sm"
         >
-          <span class="text-dimmed shrink-0 tabular-nums">{{
+          <span class="text-muted shrink-0 tabular-nums">{{
             note.date
           }}</span>
           <span class="text-default">{{ note.notes }}</span>

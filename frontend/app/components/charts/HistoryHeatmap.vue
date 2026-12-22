@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { SKIP, YES_AUTO, YES_MANUAL } from "~~/shared/types/habits";
+import { NO, SKIP, YES_AUTO, YES_MANUAL } from "~~/shared/types/habits";
 import { shiftDateKey, weekdayShort, dayOfMonth } from "~/composables/useDates";
+import { textOn } from "~/composables/usePalette";
 
 const props = defineProps<{
   data: {
@@ -12,6 +13,7 @@ const props = defineProps<{
     entries: Record<string, number>;
   };
   color: string;
+  unit?: string;
   weeks?: number;
 }>();
 
@@ -53,7 +55,13 @@ function cellStyle(date: string, future: boolean): Record<string, string> {
       ? { boxShadow: `0 0 0 1px var(--ui-bg), 0 0 0 3px ${props.color}` }
       : {};
   const value = props.data.entries[date];
-  const empty = { backgroundColor: "var(--ui-bg-elevated)", color: "var(--ui-text-dimmed)", ...halo };
+  const empty = { backgroundColor: "var(--ui-bg-elevated)", color: "var(--ui-text-toned)", ...halo };
+  const solid = { backgroundColor: props.color, color: textOn(props.color), ...halo };
+  const tint = (percent: number) => ({
+    backgroundColor: `color-mix(in srgb, ${props.color} ${percent}%, transparent)`,
+    color: "var(--ui-text-highlighted)",
+    ...halo,
+  });
   if (value === undefined) return empty;
 
   if (props.data.type === 1) {
@@ -62,31 +70,37 @@ function cellStyle(date: string, future: boolean): Record<string, string> {
     const ratio = target > 0 ? Math.min(1, value / target) : value > 0 ? 1 : 0;
     const strength = props.data.target_type === 1 ? (value <= target ? 1 : 0.25) : ratio;
     if (strength <= 0) return empty;
-    return {
-      backgroundColor: `color-mix(in srgb, ${props.color} ${Math.round(25 + 75 * strength)}%, transparent)`,
-      color: strength >= 0.5 ? "white" : props.color,
-      ...halo,
-    };
+    return strength >= 1 ? solid : tint(Math.round(20 + 35 * strength));
   }
 
   switch (value) {
     case YES_MANUAL:
-      return { backgroundColor: props.color, color: "white", ...halo };
+      return solid;
     case YES_AUTO:
-      return {
-        backgroundColor: `color-mix(in srgb, ${props.color} 45%, transparent)`,
-        color: "white",
-        ...halo,
-      };
+      return tint(45);
     case SKIP:
-      return {
-        backgroundColor: `color-mix(in srgb, ${props.color} 18%, transparent)`,
-        color: props.color,
-        ...halo,
-      };
+      return tint(18);
     default:
       return empty;
   }
+}
+
+function cellLabel(date: string, future: boolean): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const name = new Date(year!, month! - 1, day!).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return future ? name : `${name}: ${cellState(props.data.entries[date])}`;
+}
+
+function cellState(value: number | undefined): string {
+  if (value === undefined || value < 0) return "no entry";
+  if (value === SKIP) return "skipped";
+  if (props.data.type === 1) return `${value / 1000} ${props.unit ?? ""}`.trim();
+  if (value === NO) return "not done";
+  return value === YES_AUTO ? "done automatically" : "done";
 }
 
 const MONTH_GAP = 12; // px, extra space dividing columns that start a new month
@@ -139,13 +153,19 @@ onMounted(() => {
 
 <template>
   <div class="flex items-start gap-2">
-    <div ref="scroller" class="overflow-x-auto pb-1">
+    <div
+      ref="scroller"
+      class="overflow-x-auto rounded-sm pb-1 focus-visible:outline-2 focus-visible:outline-primary"
+      tabindex="0"
+      role="group"
+      aria-label="History calendar"
+    >
       <div class="min-w-fit">
         <div class="relative mb-1.5 h-4">
           <span
             v-for="m in monthLabels"
             :key="m.index"
-            class="absolute text-[10px] font-medium whitespace-nowrap text-muted"
+            class="absolute text-[11px] font-medium whitespace-nowrap text-muted"
             :style="{ left: `${columnOffsets[m.index]}px` }"
           >
             {{ m.label }}
@@ -162,11 +182,11 @@ onMounted(() => {
               v-for="cell in column"
               :key="cell.date"
               type="button"
-              class="flex size-7 items-center justify-center rounded-md text-[10px] font-medium tabular-nums transition hover:ring-2 hover:ring-[var(--ui-border-accented)] active:scale-90 disabled:cursor-default"
+              class="flex size-7 items-center justify-center rounded-md text-[11px] font-medium tabular-nums transition hover:ring-2 hover:ring-[var(--ui-border-accented)] active:scale-90 disabled:cursor-default"
               :style="cellStyle(cell.date, cell.future)"
               :title="cell.date"
               :disabled="cell.future"
-              :aria-label="cell.date"
+              :aria-label="cellLabel(cell.date, cell.future)"
               @click="emit('pick', cell.date)"
             >
               {{ cell.future ? "" : dayOfMonth(cell.date) }}
@@ -179,7 +199,7 @@ onMounted(() => {
       <span
         v-for="(label, i) in weekdayLabels"
         :key="i"
-        class="flex h-7 items-center text-[10px] text-muted"
+        class="flex h-7 items-center text-[11px] text-muted"
       >
         {{ label }}
       </span>

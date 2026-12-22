@@ -58,7 +58,13 @@ const xLabels = computed(() => {
 </script>
 
 <template>
-  <div ref="scroller" class="overflow-x-auto">
+  <div
+    ref="scroller"
+    class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-primary"
+    tabindex="0"
+    role="group"
+    aria-label="Score chart"
+  >
     <svg :viewBox="`0 0 ${W} ${H}`" class="min-w-[640px] w-full">
       <g v-for="line in gridLines" :key="line">
         <line
@@ -67,7 +73,7 @@ const xLabels = computed(() => {
         />
         <text
           :x="W - PAD.right + 6" :y="yFor(line) + 3"
-          class="fill-[var(--ui-text-dimmed)] text-[11px]"
+          class="fill-[var(--ui-text-muted)] text-[11px]"
         >
           {{ Math.round(line * 100) }}%
         </text>
@@ -76,7 +82,7 @@ const xLabels = computed(() => {
       <text
         v-for="label in xLabels" :key="label.x"
         :x="label.x" :y="H - 6" text-anchor="middle"
-        class="fill-[var(--ui-text-dimmed)] text-[11px]"
+        class="fill-[var(--ui-text-muted)] text-[11px]"
       >
         {{ label.label }}
       </text>

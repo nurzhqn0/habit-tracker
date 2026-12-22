@@ -26,7 +26,7 @@ test("a habit page loads its stats in one request, and a toggle refetches once",
 
   statsRequests.length = 0;
   const refreshed = page.waitForResponse((r) => r.url().includes("/stats/all"));
-  await page.locator('button[aria-label^="20"]:not([disabled])').last().click();
+  await page.locator('button[title^="20"]:not([disabled])').last().click();
   await refreshed;
   await page.waitForLoadState("networkidle");
   console.log("stats requests on toggle:", statsRequests.length, statsRequests.join(" "));

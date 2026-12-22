@@ -44,7 +44,13 @@ watch(
 <template>
   <p v-if="months.length === 0" class="text-sm text-muted">No entries yet.</p>
   <div v-else class="flex items-start gap-2">
-    <div ref="scroller" class="overflow-x-auto">
+    <div
+      ref="scroller"
+      class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-primary"
+      tabindex="0"
+      role="group"
+      aria-label="Frequency chart"
+    >
       <svg :width="width" :height="HEIGHT + 16" class="block">
         <g v-for="(m, ci) in months" :key="m.month">
           <circle
@@ -61,7 +67,7 @@ watch(
             :x="ci * CELL + CELL / 2"
             :y="HEIGHT + 12"
             text-anchor="middle"
-            class="fill-[var(--ui-text-dimmed)] text-[9px]"
+            class="fill-[var(--ui-text-muted)] text-[11px]"
           >
             {{ monthLabel(m.month) }}
           </text>
