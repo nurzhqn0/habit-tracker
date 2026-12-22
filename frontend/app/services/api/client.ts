@@ -79,16 +79,19 @@ type Tokens = ReturnType<typeof useAuthTokens>;
 
 // Composables (useCookie/useRuntimeConfig) are only safe in the synchronous
 // part of a request on the server, so apiBase and token refs are captured at
-// apiFetch entry and passed down — never resolved after an await.
+// apiFetch entry and passed down, never resolved after an await there.
 async function doRefresh(apiBase: string, tokens: Tokens): Promise<boolean> {
-  if (!tokens.refresh.value) return false;
+  const sent = tokens.refresh.value;
+  if (!sent) return false;
 
   try {
     const response = await $fetch<TokenResponse>("/auth/refresh", {
       baseURL: apiBase,
       method: "POST",
-      body: { refresh_token: tokens.refresh.value },
+      body: { refresh_token: sent },
     });
+    // A logout, a new sign-in or another tab changed the tokens meanwhile: keep those.
+    if (tokens.refresh.value !== sent) return !!tokens.refresh.value;
     tokens.access.value = response.access_token;
     tokens.refresh.value = response.refresh_token;
     return true;
@@ -97,6 +100,7 @@ async function doRefresh(apiBase: string, tokens: Tokens): Promise<boolean> {
     // (network, 5xx, 429) keep the tokens so a later request can retry.
     const status = statusOf(error);
     if (status === 401 || status === 403) {
+      if (tokens.refresh.value !== sent) return !!tokens.refresh.value;
       tokens.access.value = null;
       tokens.refresh.value = null;
     }
@@ -122,7 +126,7 @@ export async function apiFetch<T>(
   options: Parameters<typeof $fetch>[1] = {},
 ): Promise<T> {
   const apiBase = apiBaseURL();
-  const tokens = useAuthTokens();
+  let tokens = useAuthTokens();
 
   const doFetch = () =>
     $fetch<T>(path, {
@@ -137,9 +141,11 @@ export async function apiFetch<T>(
   try {
     return (await doFetch()) as T;
   } catch (error: unknown) {
-    if (statusOf(error) === 401 && (await tryRefresh(apiBase, tokens))) {
-      return (await doFetch()) as T;
-    }
+    if (statusOf(error) !== 401) throw error;
+    // Refs created by a page stop following the cookie once it is left. Outside
+    // a component, as here after an await, useCookie shares refs that do not.
+    if (import.meta.client) tokens = useAuthTokens();
+    if (await tryRefresh(apiBase, tokens)) return (await doFetch()) as T;
     throw error;
   }
 }

@@ -4,7 +4,8 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
-  Tabs,           \* pages of one browser; a server-rendered page load acts like one more tab
+  Tabs,           \* pages of one browser
+  PageLoads,      \* the Tabs that are a page being rendered on the server, where doRefresh cannot see the browser's tokens change
   MaxToken,       \* how many refresh tokens may be issued
   MaxLogin,       \* how many times someone signs in; each sign-in may be a different person
   MaxNow,         \* how many ticks the clock may advance
@@ -24,7 +25,7 @@ VARIABLES
   revoked,        \* RefreshTokenRow.revoked
   loginOf,        \* the sign-in a token descends from
   rotatedAt,      \* when a token was first exchanged for a new one
-  stored,         \* hf_refresh, shared by every tab through the cookie and localStorage
+  stored,         \* hf_refresh, shared by every tab: the cookie, or localStorage when there is no cookie
   tab,            \* the doRefresh call of each tab
   login,          \* the token of a login the server committed and the page has not stored yet
   logins,         \* sign-ins so far
@@ -40,6 +41,10 @@ vars == <<now, server, stored, tab, login, logout, people>>
 IdleTab == [phase |-> "idle", sent |-> None, rowExpiry |-> 0, answer |-> None]
 IdleLogout == [phase |-> "idle", sent |-> None]
 NoRefresh == \A t \in Tabs : tab[t].phase = "idle"
+
+\* doRefresh applies an answer only if the stored token is still the one it sent.
+\* A page load compares with the cookie its request carried, so it always applies the answer
+AppliesAnswer(t) == t \in PageLoads \/ stored = tab[t].sent
 
 \* TokenRepo.get_valid
 Accepted(token) == ~revoked[token] /\ expiresAt[token] > now
@@ -112,14 +117,14 @@ ServerRotatesToken(t) ==
 \* doRefresh: the answer is 200, both tokens are stored
 TabStoresNewToken(t) ==
   /\ tab[t].phase = "granted"
-  /\ stored' = tab[t].answer
+  /\ stored' = IF AppliesAnswer(t) THEN tab[t].answer ELSE stored
   /\ tab' = [tab EXCEPT ![t] = IdleTab]
   /\ UNCHANGED <<now, server, login, logout, people>>
 
 \* doRefresh catch: 401 or 403 clears both tokens
 TabDropsTokens(t) ==
   /\ tab[t].phase = "refused"
-  /\ stored' = None
+  /\ stored' = IF AppliesAnswer(t) THEN None ELSE stored
   /\ tab' = [tab EXCEPT ![t] = IdleTab]
   /\ UNCHANGED <<now, server, login, logout, people>>
 

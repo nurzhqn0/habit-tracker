@@ -22,15 +22,16 @@ It does if it changes any row of this table, or adds code that writes `hf_access
 | `TabSendsRefresh` | `tryRefresh`, then `doRefresh` up to the POST, in `frontend/app/services/api/client.ts` |
 | `ServerLooksUpToken` | `refresh_session` up to the `ForbiddenError`, with `TokenRepo.get_valid` in `backend/app/infrastructure/repositories/token_repo.py` |
 | `ServerRotatesToken` | `refresh_session` from `TokenRepo.retire` to `commit` |
+| `AppliesAnswer` | `doRefresh`, the two comparisons of the stored token with `sent`, and the token refs that `apiFetch` takes again after a 401 |
 | `TabStoresNewToken` | `doRefresh`, the two assignments after the POST |
 | `TabDropsTokens` | `doRefresh` catch, status 401 or 403 |
 | `TabKeepsTokensOnError`, `AnswerIsLost` | `doRefresh` catch, any other failure |
 | `PersonPressesLogout`, `BrowserLogsOut` | `logout` in `frontend/app/stores/auth.ts`, before and after the POST |
 | `ServerLooksUpLogout`, `ServerRevokesToken` | `logout` in `use_cases/auth.py`, `TokenRepo.revoke` |
-| the variable `stored` | `useAuthTokens` in `client.ts`. The model has one value because the cookie and localStorage are always set together and cleared together. If your change can leave one of them behind, that is a bug: split `stored` in two before you go on |
+| the variable `stored` | `useAuthTokens` in `client.ts`: the cookie, or localStorage when there is no cookie. The browser writes both. A page load writes only the cookie, so localStorage can hold an older token. If your change can leave the older one in the cookie, that is a bug |
 | every server step | `/refresh`, `/logout` and the sign-in routes in `backend/app/api/routers/auth.py`, which only call the use cases |
 
-The lookup and the write are separate steps because another request can commit between them. `stored` is the refresh token in the cookie and localStorage, which all tabs share. A page rendered on the server skips the shared `refreshing` promise and refreshes on its own, so it counts as one more tab.
+The lookup and the write are separate steps because another request can commit between them. `stored` is the refresh token in the cookie and localStorage, which all tabs share. A page rendered on the server skips the shared `refreshing` promise and refreshes on its own, so it counts as one more tab. `PageLoads` names the tabs that are such a page. They compare with the cookie that came with their own request, so they never notice a change in the browser.
 
 ## 2. Run it
 
@@ -74,6 +75,8 @@ To replay a path on the real app, start it with the `verify` skill and use Playw
 - `StaysSignedOut`: after a logout the browser holds no token until someone signs in.
 - `OwnSession`: the stored token belongs to the sign-in that is active.
 
+`holds-tabs.cfg`, with refreshes from open tabs in flight during a logout: the same three. `frontend/e2e/session.spec.ts` checks them on the real app.
+
 `holds-always.cfg`, with overlapping requests, slow requests and lost answers:
 
 - `OldTokenDies`: an exchanged token stops working 60 seconds after its first exchange, however often it is used again. When two refreshes overlap, add the time between their two commits: the second one writes a deadline from the row it loaded earlier.
@@ -81,17 +84,19 @@ To replay a path on the real app, start it with the `verify` skill and use Playw
 
 ## What is broken today
 
+No screen has a logout button today: only the store action `logout` exists. Findings 1 to 4 need one, or another caller of it.
+
 All six were reproduced on the real code at the sync commit. Findings 1 to 5 each have a `finding-*.cfg` that must keep failing until the code is fixed. Finding 6 is outside the model.
 
-1. **A late refresh undoes a logout** (`StaysSignedOut`). A tab sends a refresh and the server rotates the token. The person logs out and the browser clears its tokens. The answer arrives and `doRefresh` stores the new token. After a reload the person is signed in again. It happens in one tab or across two.
+1. **A page load undoes a logout** (`StaysSignedOut`). A page is loading in one tab and the server refreshes the token for it. The person logs out in another tab and the browser clears its tokens. The page arrives and its `Set-Cookie` stores the new token. The person is signed in again.
 2. **The previous person comes back** (`OwnSession`). As in 1, but someone else signs in before the answer arrives. The browser switches to the first person's account.
-3. **A late refusal wipes a new sign-in** (`StaysSignedIn`). A refresh is on its way during a logout, so the server answers 403. Someone signs in, the 403 arrives, and `doRefresh` clears the new tokens.
+3. **A page load wipes a new sign-in** (`StaysSignedIn`). As in 2, but the refresh reaches the API after the logout and gets a 403. The page arrives and deletes the new cookie. The new token is still in localStorage, but the server renders the signed-out page, also after a reload.
 4. **An older token outlives the logout** (`LogoutEndsSession`). `logout` revokes only the token it is sent. The one before it still works for up to 60 seconds and buys a new 30 day token. When two tabs refresh at once, the token that lost the race works for 30 days after the logout.
 5. **A lost answer signs you out** (`StaysSignedIn`). The server rotates the token but the answer is lost. The tab keeps the old token, and a retry more than 60 seconds later gets a 403.
 
 6. **A failed refresh shows the signed-out page.** The access token has expired and `/auth/refresh` fails with a network error, 429 or 5xx. `doRefresh` keeps the tokens, but `apiFetch` throws the first 401 again, so `restore` in `auth.ts` sets the user to null and `ready` to true. The person looks signed out until they reload.
 
-Findings 1, 2 and 3 share one cause: `doRefresh` applies the answer without checking that the stored token is still the one it sent. In the model, adding that check to `TabStoresNewToken` and `TabDropsTokens` makes all three pass.
+Findings 1, 2 and 3 share one cause: the server refreshes a token whose cookie the browser may change before the page arrives. Refreshing only in the browser would end all three: with `PageLoads = {}` they pass in the model.
 
 ### When a finding is fixed
 
@@ -115,6 +120,6 @@ Not covered:
 
 ## Record
 
-Sync commit: `061803c7f0998cf264b669a620cc3e1aee010f28`
+Sync commit: `4ffc699ad6433737ee128976cdf681520fa44413`
 
 `covered.txt` holds the hash of each covered file as it was when the model was last confirmed. Hashes survive a squash merge, and the sync commit tells the pstack plugin's `/maintain-formal-verification-skill` where to start reading.
