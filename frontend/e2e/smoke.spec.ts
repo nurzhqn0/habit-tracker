@@ -1,13 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { login } from "./login";
 
 // Full happy path against a real backend (TEST_MODE=1 enables the dev login).
 test("login → create habit → toggle days → charts → room → leaderboard", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByText("Sign in to HabitFlow")).toBeVisible();
-
-  // Dev login (bot username unset in e2e, so the fallback button renders).
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+  await login(page);
 
   // Create a habit.
   await page.getByRole("button", { name: "New habit" }).click();
@@ -66,9 +62,7 @@ test("login → create habit → toggle days → charts → room → leaderboard
 });
 
 test("habit edit form: share with all friends saves and reloads", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+  await login(page);
 
   await page.getByRole("button", { name: "New habit" }).click();
   await page.getByPlaceholder("e.g. Meditate").fill("Shared habit");

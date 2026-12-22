@@ -1,12 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { login } from "./login";
 
 const pinia = (page: Page, expr: string) =>
   page.evaluate(`(() => { const s = window.useNuxtApp().$pinia._s; return ${expr}; })()`);
 
-async function login(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+async function openHabits(page: Page) {
+  await login(page);
   await expect(page.getByText("No habits yet").or(page.getByTestId("habit-row").first())).toBeVisible();
   await page.waitForLoadState("networkidle");
 }
@@ -16,7 +15,7 @@ async function nav(page: Page, label: string) {
 }
 
 test("room: a toggle survives a background reload that started before it", async ({ page }) => {
-  await login(page);
+  await openHabits(page);
   const name = `Race ${Date.now()}`;
   await nav(page, "Rooms");
   await page.getByRole("button", { name: "New room" }).click();
@@ -58,7 +57,7 @@ test("room: a toggle survives a background reload that started before it", async
 });
 
 test("habit detail: an older refresh landing last does not undo a toggle", async ({ page }) => {
-  await login(page);
+  await openHabits(page);
   const name = `Detail ${Date.now()}`;
   try {
     await page.getByRole("button", { name: "New habit" }).click();
@@ -99,7 +98,7 @@ test("habit detail: an older refresh landing last does not undo a toggle", async
 });
 
 test("a preferences save from the previous session does not land in the next one", async ({ page }) => {
-  await login(page);
+  await openHabits(page);
   await nav(page, "Settings");
   await expect(page.getByText("Appearance & tracking")).toBeVisible();
   await page.waitForLoadState("networkidle");
@@ -159,7 +158,7 @@ const api = (page: Page, path: string, method = "GET", body?: unknown) =>
 test("habit detail: a slow score-bucket fetch landing after a toggle's refresh does not undo the chart", async ({
   page,
 }) => {
-  await login(page);
+  await openHabits(page);
   const name = `Bucket ${Date.now()}`;
   let habitId = 0;
   try {
@@ -197,7 +196,7 @@ test("habit detail: a slow score-bucket fetch landing after a toggle's refresh d
 });
 
 test("room: a period change right after a revisit keeps the fresh room from the reload", async ({ page }) => {
-  await login(page);
+  await openHabits(page);
   const name = `Rename ${Date.now()}`;
   let roomId = 0;
   try {
