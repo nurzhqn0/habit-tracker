@@ -18,7 +18,7 @@ from app.domain.services.statistics import (
     truncate_date,
 )
 from app.domain.services.streak_engine import best_streaks
-from app.infrastructure.db.tables import RoomHabitRow
+from app.infrastructure.db.tables import HabitRow, RoomHabitRow
 from app.infrastructure.repositories.habit_repo import EntryRepo, HabitRepo
 from app.infrastructure.repositories.room_repo import RoomRepo
 from app.infrastructure.repositories.user_repo import UserRepo
@@ -32,20 +32,27 @@ class StatsContext:
     first_weekday: int
 
 
-async def _context(
-    session: AsyncSession, user_id: int, habit_id: int, since: Date | None = None
-) -> StatsContext:
+async def _find_habit(
+    session: AsyncSession, user_id: int, habit_id: int
+) -> HabitRow | RoomHabitRow:
     try:
-        habit_row = await HabitRepo(session).get_owned(habit_id, user_id)
-        habit = habit_math.to_domain(habit_row)
-        entry_rows = await EntryRepo(session).all_for_habit(habit_id)
+        return await HabitRepo(session).get_owned(habit_id, user_id)
     except NotFoundError:
         room_habit = await session.get(RoomHabitRow, habit_id)
         rooms = RoomRepo(session)
         if room_habit is None or await rooms.membership(room_habit.room_id, user_id) is None:
             raise NotFoundError("Habit not found")
-        habit = habit_math.to_domain(room_habit)
-        entry_rows = await rooms.entries_for_room_habit_user(habit_id, user_id)
+        return room_habit
+
+
+async def _context(
+    session: AsyncSession, user_id: int, row: HabitRow | RoomHabitRow, since: Date | None
+) -> StatsContext:
+    habit = habit_math.to_domain(row)
+    if isinstance(row, RoomHabitRow):
+        entry_rows = await RoomRepo(session).entries_for_room_habit_user(row.id, user_id)
+    else:
+        entry_rows = await EntryRepo(session).all_for_habit(row.id)
 
     if since is not None:
         entry_rows = [r for r in entry_rows if r.date >= since]
@@ -190,10 +197,15 @@ def _notes(ctx: StatsContext, limit: int = 50) -> list[dict]:
     ]
 
 
-async def bundle(
+async def bundle(session: AsyncSession, user_id: int, habit_id: int, **options) -> dict:
+    row = await _find_habit(session, user_id, habit_id)
+    return await bundle_for(session, user_id, row, **options)
+
+
+async def bundle_for(
     session: AsyncSession,
     user_id: int,
-    habit_id: int,
+    row: HabitRow | RoomHabitRow,
     *,
     score_bucket: str,
     score_from: Date | None,
@@ -203,7 +215,7 @@ async def bundle(
     since: Date | None = None,
 ) -> dict:
     """Every stats card of one habit, from a single load of its habit, entries and prefs."""
-    ctx = await _context(session, user_id, habit_id, since)
+    ctx = await _context(session, user_id, row, since)
     scores = habit_math.scores_for(ctx.habit, ctx.computed, ctx.today)
     return {
         "overview": _overview(ctx, scores),

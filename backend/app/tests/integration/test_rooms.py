@@ -465,6 +465,54 @@ async def test_member_habit_view_cross_room_denied(client):
     ).status_code == 404
 
 
+async def test_member_habit_view_keeps_private_habit_with_colliding_id_hidden(client):
+    owner = bearer(await login(client, 5055))
+    member_tokens = await login(client, 5056)
+    member = bearer(member_tokens)
+    member_id = member_tokens["user"]["id"]
+
+    room = await make_room(client, owner)
+    await client.post("/rooms/join", json={"code": room["invite_code"]}, headers=member)
+    room_habit = (
+        await client.post(f"/rooms/{room['id']}/habits", json={"name": "Read"}, headers=owner)
+    ).json()
+    private = (
+        await client.post(
+            "/habits", json={"name": "Therapy", "description": "secret"}, headers=member
+        )
+    ).json()
+    assert private["id"] == room_habit["id"]
+
+    await client.put(
+        f"/habits/{private['id']}/entries/{TODAY}",
+        json={"value": 2, "notes": "private note"},
+        headers=member,
+    )
+    await client.put(
+        f"/rooms/{room['id']}/habits/{room_habit['id']}/entries/{TODAY}",
+        json={"value": 3, "notes": "room note"},
+        headers=member,
+    )
+
+    base = f"/rooms/{room['id']}/members/{member_id}/habits/{room_habit['id']}"
+    info = (await client.get(base, headers=owner)).json()
+    assert (info["name"], info["description"]) == ("Read", "")
+    stats = (await client.get(f"{base}/stats/all", headers=owner)).json()
+    assert stats["history"]["entries"] == {str(TODAY): 3}
+    assert [n["notes"] for n in stats["notes"]] == ["room note"]
+    assert stats["overview"]["total_count"] == 0
+
+    # Once linked, the personal habit wins over the room habit with the same id.
+    await client.post(
+        f"/rooms/{room['id']}/habits/{room_habit['id']}/link",
+        json={"habit_id": private["id"]},
+        headers=member,
+    )
+    assert (await client.get(base, headers=owner)).json()["name"] == "Therapy"
+    stats = (await client.get(f"{base}/stats/all", headers=owner)).json()
+    assert [n["notes"] for n in stats["notes"]] == ["private note"]
+
+
 async def test_room_visibility_flags(client):
     owner = bearer(await login(client, 5060))
     admin_tokens = await login(client, 5061)
