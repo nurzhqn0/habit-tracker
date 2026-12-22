@@ -664,7 +664,7 @@ async def leaderboard(
 
 async def authorize_member_habit(
     session: AsyncSession, caller_id: int, room_id: int, member_id: int, habit_id: int
-) -> None:
+) -> HabitRow | RoomHabitRow:
     """Read access for room admins/owners to a member's habit, either linked or room habit."""
     await _require_admin(session, room_id, caller_id)
     repo = RoomRepo(session)
@@ -674,10 +674,10 @@ async def authorize_member_habit(
     if link is not None and link.user_id == member_id:
         room_habit = await session.get(RoomHabitRow, link.room_habit_id)
         if room_habit is not None and room_habit.room_id == room_id:
-            return
+            return await HabitRepo(session).get_owned(habit_id, member_id)
     room_habit = await session.get(RoomHabitRow, habit_id)
     if room_habit is not None and room_habit.room_id == room_id:
-        return
+        return room_habit
     raise NotFoundError("Habit not found")
 
 

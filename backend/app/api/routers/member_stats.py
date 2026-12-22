@@ -1,5 +1,6 @@
 from dataclasses import asdict
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
@@ -8,8 +9,7 @@ from app.api.routers.stats import StatsQueryDep
 from app.api.schemas.habits import HabitOut, HabitOverviewOut
 from app.application.use_cases import rooms as rooms_uc
 from app.application.use_cases import stats as stats_uc
-from app.domain.errors import NotFoundError
-from app.infrastructure.repositories.habit_repo import HabitRepo
+from app.infrastructure.db.tables import HabitRow, RoomHabitRow
 from app.infrastructure.repositories.room_repo import RoomRepo
 
 router = APIRouter(prefix="/rooms/{room_id}/members/{member_id}", tags=["member-view"])
@@ -57,57 +57,55 @@ async def member_overview(
     ]
 
 
-async def _member_since(
+async def _member_access(
     room_id: int, member_id: int, habit_id: int, user: CurrentUserDep, session: SessionDep
-) -> date:
-    """Authorizes admin access and returns the member's join date (history floor)."""
-    await rooms_uc.authorize_member_habit(session, user.id, room_id, member_id, habit_id)
+) -> tuple[HabitRow | RoomHabitRow, date]:
+    """Authorizes admin access; returns the matched habit and the member's join date (history floor)."""
+    habit = await rooms_uc.authorize_member_habit(session, user.id, room_id, member_id, habit_id)
     membership = await RoomRepo(session).membership(room_id, member_id)
-    return membership.joined_at.date()
+    return habit, membership.joined_at.date()
 
 
 habit_router = APIRouter(prefix="/habits/{habit_id}")
 
-SinceDep = Depends(_member_since)
+AccessDep = Annotated[tuple[HabitRow | RoomHabitRow, date], Depends(_member_access)]
 
 
 @habit_router.get("", response_model=HabitOut)
-async def member_habit(
-    room_id: int, habit_id: int, member_id: int, session: SessionDep, since: date = SinceDep
-) -> HabitOut:
-    try:
-        return await HabitRepo(session).get_owned(habit_id, member_id)
-    except NotFoundError:
-        room_habit = await RoomRepo(session).get_room_habit(room_id, habit_id)
-        return HabitOut(
-            id=room_habit.id,
-            user_id=member_id,
-            uuid=f"room-{room_habit.id}",
-            name=room_habit.name,
-            question="",
-            description=room_habit.description,
-            type=room_habit.type,
-            color=room_habit.color,
-            position=0,
-            freq_num=room_habit.freq_num,
-            freq_den=room_habit.freq_den,
-            reminder_hour=None,
-            reminder_min=None,
-            reminder_days=127,
-            target_type=room_habit.target_type,
-            target_value=room_habit.target_value,
-            unit=room_habit.unit,
-            created_at=room_habit.created_at,
-            modified_at=room_habit.created_at,
-        )
+async def member_habit(member_id: int, access: AccessDep) -> HabitOut:
+    habit, _ = access
+    if isinstance(habit, HabitRow):
+        return habit
+    return HabitOut(
+        id=habit.id,
+        user_id=member_id,
+        uuid=f"room-{habit.id}",
+        name=habit.name,
+        question="",
+        description=habit.description,
+        type=habit.type,
+        color=habit.color,
+        position=0,
+        freq_num=habit.freq_num,
+        freq_den=habit.freq_den,
+        reminder_hour=None,
+        reminder_min=None,
+        reminder_days=127,
+        target_type=habit.target_type,
+        target_value=habit.target_value,
+        unit=habit.unit,
+        created_at=habit.created_at,
+        modified_at=habit.created_at,
+    )
 
 
 
 @habit_router.get("/stats/all")
 async def all_stats(
-    habit_id: int, member_id: int, session: SessionDep, query: StatsQueryDep, since: date = SinceDep
+    member_id: int, session: SessionDep, query: StatsQueryDep, access: AccessDep
 ) -> dict:
-    return await stats_uc.bundle(session, member_id, habit_id, since=since, **asdict(query))
+    habit, since = access
+    return await stats_uc.bundle_for(session, member_id, habit, since=since, **asdict(query))
 
 
 router.include_router(habit_router)
