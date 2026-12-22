@@ -347,7 +347,7 @@ test("large measured values stay under their date columns", async ({ page }) => 
   const habit = { type: 1, color: 11, freq_num: 1, freq_den: 1, target_type: 0, target_value: 20, unit: "pages" };
   const { id } = await api("POST", "/habits", { ...habit, name: "Screens big numbers" });
   try {
-    for (const [ago, value] of [2519, 12500, 1234.5, 0.003, 12500000].entries()) {
+    for (const [ago, value] of [2519, 12500, 1234.5, 99.95, 12500000].entries()) {
       const date = new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
       await api("PUT", `/habits/${id}/entries/${date}`, { value: value * 1000 });
     }
@@ -362,11 +362,11 @@ test("large measured values stay under their date columns", async ({ page }) => 
     }
 
     const shown = (await row.getByRole("button").allInnerTexts()).slice(0, 5);
-    expect(shown).toEqual(["2519", "12.5K", "1.23K", "0.003", "12.5M"]);
+    expect(shown).toEqual(["2519", "12500", "1.23K", "99.95", "12.5M"]);
     await expect(row.getByTitle("1234.5", { exact: true })).toHaveText("1.23K");
     await expect(row.getByTitle("2519", { exact: true })).toHaveCount(0);
-    await row.getByTitle("12500", { exact: true }).click();
-    await expect(page.getByRole("spinbutton")).toHaveValue("12500");
+    await row.getByTitle("12500000", { exact: true }).click();
+    await expect(page.getByRole("spinbutton")).toHaveValue("12500000");
   } finally {
     await api("DELETE", `/habits/${id}`);
   }

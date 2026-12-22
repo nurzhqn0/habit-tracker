@@ -24,7 +24,7 @@ const reached = computed(() => {
 });
 const exact = computed(() => (real.value !== null ? String(real.value) : "-"));
 const label = computed(() =>
-  real.value === null || exact.value.length <= 4 ? exact.value : compact.format(real.value),
+  real.value === null || exact.value.length <= 5 ? exact.value : compact.format(real.value),
 );
 const title = computed(() => (label.value !== exact.value ? exact.value : undefined));
 
