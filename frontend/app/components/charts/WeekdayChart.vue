@@ -2,10 +2,15 @@
 const props = defineProps<{
   weekdays: { weekday: number; value: number }[];
   color: string;
+  isNumerical: boolean;
 }>();
 
 const LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const max = computed(() => Math.max(1, ...props.weekdays.map((w) => w.value)));
+
+function display(value: number): number {
+  return props.isNumerical ? Math.round(value / 100) / 10 : value;
+}
 </script>
 
 <template>
@@ -18,7 +23,7 @@ const max = computed(() => Math.max(1, ...props.weekdays.map((w) => w.value)));
           :style="{ width: `${(w.value / max) * 100}%`, backgroundColor: color }"
         />
       </div>
-      <span class="w-10 text-right text-xs tabular-nums text-muted">{{ w.value }}</span>
+      <span class="w-10 text-right text-xs tabular-nums text-muted">{{ display(w.value) }}</span>
     </div>
   </div>
 </template>
