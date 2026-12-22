@@ -50,7 +50,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 40 | An expired access token plus a failed refresh (network, 429, 5xx) shows the signed-out page although the tokens are kept: `apiFetch` rethrows the first 401 and `restore` treats it as final. Finding 6 there | idea | |
 | 41 | The three logout races of stage 37 remain for a page that the server is rendering: refresh only in the browser. No screen calls `logout()` today, but two of the races do not need it: a Mini App sign-in over an existing session can bring the previous person back, and a page load with a dead token can wipe a new sign-in. Findings 1 to 3 in `.claude/skills/verify-session` | idea | |
 | 42 | Phone habit grid shows two and a half days, names take 224 of 343px. The owner chooses: more days or longer names. Could 1 in `.design/habitflow/DESIGN_REVIEW.md` | idea | |
-| 43 | Touch targets below 44px: most buttons are 32px, room row menus and weekday toggles 24px. Could 2 there | idea | |
+| 43 | Touch targets below 44px: most buttons are 32px, room row menus and weekday toggles 24px, and the toast's Close button is 20px, below the 24px of WCAG AA. Could 2 there | idea | |
 | 44 | Pinch zoom is off (`maximum-scale=1` in `nuxt.config.ts`, a deploy that waits for approval). Could 3 there | idea | |
 | 45 | Frequency chart starts on Sunday whatever the first-day setting says. Could 4 there | idea | |
 | 46 | Toasts cover the bottom bar on phones, and the habit figures leave one alone on a third row. Could 5 and 6 there | idea | |
