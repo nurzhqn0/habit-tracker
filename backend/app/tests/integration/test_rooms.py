@@ -1,4 +1,5 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.tests.integration.conftest import bearer, login
 
@@ -996,3 +997,27 @@ async def test_room_habit_order_is_per_room(client):
 
     third = (await client.post(f"/rooms/{second['id']}/habits", json={"name": "Y"}, headers=owner)).json()
     assert await _room_habit_ids(client, owner, second["id"]) == [other["id"], third["id"]]
+
+
+async def test_room_habits_default_window_ends_on_the_callers_today(client):
+    owner = bearer(await login(client, 5030))
+    room = await make_room(client, owner)
+    room_habit = (
+        await client.post(f"/rooms/{room['id']}/habits", json={"name": "Run"}, headers=owner)
+    ).json()
+    zone = next(
+        name
+        for name in ("Pacific/Kiritimati", "Etc/GMT+12")
+        if datetime.now(ZoneInfo(name)).date() != date.today()
+    )
+    today = datetime.now(ZoneInfo(zone)).date()
+    patched = await client.patch("/me/preferences", json={"timezone": zone}, headers=owner)
+    assert patched.status_code == 200
+    for days_ago in (-1, 0, 6, 7):
+        day = today - timedelta(days=days_ago)
+        url = f"/rooms/{room['id']}/habits/{room_habit['id']}/entries/{day}"
+        assert (await client.put(url, json={"value": 2}, headers=owner)).status_code == 200
+
+    habits = (await client.get(f"/rooms/{room['id']}/habits", headers=owner)).json()
+
+    assert sorted(habits[0]["entries"]) == [str(today - timedelta(days=6)), str(today)]

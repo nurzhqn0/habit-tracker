@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
@@ -153,10 +153,6 @@ async def room_habits(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
 ) -> list[RoomHabitWithLinkOut]:
-    if to_date is None:
-        to_date = date.today()
-    if from_date is None:
-        from_date = to_date - timedelta(days=6)
     items = await rooms_uc.get_room_habits_overview(session, user.id, room_id, from_date, to_date)
     return [
         RoomHabitWithLinkOut(

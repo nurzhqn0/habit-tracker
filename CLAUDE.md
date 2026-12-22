@@ -72,7 +72,7 @@ Never: push to `main` directly, force-push, skip hooks, merge on a failing check
 - **Engine**: `app/domain/` is pure, no IO and no framework imports. It is a line-by-line port of `uhabits-core`. Tests in `backend/app/tests/unit/domain/` hold parity at 1e-6; never edit an expected value to make them pass.
 - **Derived data**: scores, streaks and auto entries are computed, never stored.
 - **Entry values**: `UNKNOWN=-1, NO=0, YES_AUTO=1, YES_MANUAL=2, SKIP=3`. Numeric values are stored times 1000.
-- **Dates**: "today" comes from the user's timezone preference, never the server's date (`routers/rooms.py` still breaks this once; don't copy it). Weeks run Monday to Sunday.
+- **Dates**: "today" comes from the user's timezone preference, never the server's date. Weeks run Monday to Sunday.
 - **Schema**: a change is a new file in `backend/alembic/versions/`. Never edit an applied one. `0001` creates tables from current metadata, so later revisions check with `sa.inspect` before adding or dropping. Production migrates on api start.
 - **Authorization**: the backend enforces it. Frontend gating (admin nav, room roles) is cosmetic. `ADMIN_USERNAME` empty means admin is disabled. Exception: the bot's `/broadcast` has a hardcoded username in `workers/bot/handlers.py`.
 - **Bot from the API**: read it as `getattr(request.app.state, "bot", None)`. Test fixtures skip the lifespan.

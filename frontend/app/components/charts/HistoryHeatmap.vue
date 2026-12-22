@@ -26,7 +26,8 @@ const COL = CELL + GAP;
 // Grid: one column per week, rows ordered by first_weekday, ending at today.
 const columns = computed(() => {
   const { today, first_weekday } = props.data;
-  const todayDate = new Date(today);
+  const [year, month, day] = today.split("-").map(Number);
+  const todayDate = new Date(year!, month! - 1, day!);
   const weekdayIndex = (todayDate.getDay() + 6) % 7; // Mon=0
   const offsetToWeekEnd = ((first_weekday + 6) % 7) - weekdayIndex; // days until last cell of current week
   const lastCell = shiftDateKey(today, ((offsetToWeekEnd % 7) + 7) % 7);
