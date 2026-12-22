@@ -14,6 +14,7 @@ from app.infrastructure.repositories.user_repo import UserRepo
 UNKNOWN = -1
 YES_AUTO = 1
 YES_MANUAL = 2
+SKIP = 3
 
 
 @dataclass
@@ -23,6 +24,7 @@ class SharedHabit:
     streak: int
     last7: list[int]
     last7_done: list[bool]
+    last7_skipped: list[bool]
 
 
 @dataclass
@@ -116,6 +118,7 @@ async def shared_with_viewer(
                 streak=habit_math.current_streak(habit, computed, today),
                 last7=last7,
                 last7_done=last7_done,
+                last7_skipped=[row.type == 0 and value == SKIP for value in last7],
             )
         )
     summary = SharedSummary(

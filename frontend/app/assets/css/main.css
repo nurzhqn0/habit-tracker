@@ -69,6 +69,12 @@ html.dark {
 *::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 
 /* Tailwind v4 preflight dropped the pointer cursor on buttons — restore it. */
 @layer base {

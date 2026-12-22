@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Friend, FriendProfile } from "~~/shared/types/friends";
+import type { Friend, FriendProfile, SharedHabit } from "~~/shared/types/friends";
 import { paletteColor } from "~/composables/usePalette";
 import { apiFetch, statusOf } from "~/services/api/client";
 
@@ -39,6 +39,18 @@ const menu = [
     },
   ],
 ];
+
+function dotStyle(habit: SharedHabit, index: number) {
+  const color = paletteColor(habit.color);
+  if (habit.last7_done[index]) return { backgroundColor: color };
+  if (habit.last7_skipped[index]) {
+    return {
+      backgroundColor: `color-mix(in srgb, ${color} 18%, transparent)`,
+      boxShadow: `inset 0 0 0 2px ${color}`,
+    };
+  }
+  return undefined;
+}
 
 async function remove() {
   busy.value = true;
@@ -161,10 +173,10 @@ async function remove() {
                 </div>
                 <div class="flex shrink-0 gap-1" aria-hidden="true">
                   <span
-                    v-for="(done, index) in habit.last7_done"
+                    v-for="(_, index) in habit.last7_done"
                     :key="index"
                     class="size-3 rounded-full bg-accented"
-                    :style="done ? { backgroundColor: paletteColor(habit.color) } : undefined"
+                    :style="dotStyle(habit, index)"
                   />
                 </div>
               </NuxtLink>

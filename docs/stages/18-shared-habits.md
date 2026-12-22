@@ -14,7 +14,7 @@ You choose which habits each friend can see. A friend's profile shows a summary 
 - Removing a friend (`DELETE /friends/{user_id}`) deletes `habit_shares` rows in both directions. Creating a friendship also clears any `habit_shares` rows between the pair, so a re-added friend starts with nothing ticked (All friends stays). The share insert only writes rows for current friends, in one statement joined on `friendships`, and `GET /habits/{id}/sharing` lists current friends only, so a concurrent unfriend cannot leave a share behind.
 - `GET /friends/{user_id}` adds:
   - `summary`: `habits` (the count shared with you), `best_streak` (the highest current streak among them), `today_percent` (the share of them done today in the owner's timezone).
-  - `shared_habits`: `id`, `name`, `color`, `score`, `streak`, `last7` (the last 7 days' entry values, owner's timezone), `last7_done` (per day, done by the same rule as `today_percent`, so the client never reads the stored value), in the owner's manual order.
+  - `shared_habits`: `id`, `name`, `color`, `score`, `streak`, `last7` (the last 7 days' entry values, owner's timezone), `last7_done` (per day, done by the same rule as `today_percent`, so the client never reads the stored value), `last7_skipped` (per day, true only for a skip on a yes/no habit), in the owner's manual order.
   - Nothing shared: `summary` is null and `shared_habits` is empty, so nothing hints at private habits.
 - Values come from the existing `habit_math` helpers; no engine change.
 - Habit edit screen: a "Share with" section, an All friends switch (named "All friends") and a checklist of friends, each box named for its friend (hidden while the switch is on).

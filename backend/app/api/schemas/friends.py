@@ -34,6 +34,7 @@ class SharedHabitOut(BaseModel):
     streak: int
     last7: list[int]
     last7_done: list[bool]
+    last7_skipped: list[bool]
 
 
 class FriendSummaryOut(BaseModel):

@@ -184,7 +184,7 @@ async function leaveRoom() {
         class="w-full"
         variant="link"
         :ui="{
-          list: 'overflow-x-auto overflow-y-hidden',
+          list: 'overflow-x-auto overflow-y-hidden no-scrollbar',
           trigger: 'flex-none',
         }"
       >

@@ -201,7 +201,7 @@ async def test_shared_habit_rows_follow_the_owners_manual_order(client):
 
     assert shared_names(body) == ["Third", "First", "Second"]
     row = body["shared_habits"][2]
-    assert set(row) == {"id", "name", "color", "score", "streak", "last7", "last7_done"}
+    assert set(row) == {"id", "name", "color", "score", "streak", "last7", "last7_done", "last7_skipped"}
     assert row["id"] == second
     assert row["streak"] == 1 and row["score"] > 0
     assert row["last7"] == [-1, -1, -1, -1, -1, -1, 2]
@@ -286,6 +286,32 @@ async def test_last7_done_follows_the_same_rule_as_today_percent(client):
     assert done_today == {"Read": True, "Coffee": True, "Run": False, "Meditate": True}
     assert all(len(h["last7_done"]) == 7 and not any(h["last7_done"][:-1]) for h in body["shared_habits"])
     assert body["summary"]["today_percent"] == 75
+
+
+async def test_last7_skipped_marks_only_skipped_yes_no_days(client):
+    [(a, a_id), (b, _)] = await make_users(client, 8170, 8171)
+    await befriend(client, a, b)
+    today = datetime.now(UTC).date()
+    meditate = await make_habit(client, a, "Meditate")
+    pages = await make_habit(client, a, "Pages", type=1, target_type=0, target_value=10.0)
+    run = await make_habit(client, a, "Run")
+    for habit in (meditate, pages, run):
+        await share(client, a, habit, all_friends=True)
+    await check_in(client, a, meditate, today - timedelta(days=1), 2)
+    await check_in(client, a, run, today, 2)
+    before = await profile(client, b, a_id)
+
+    await check_in(client, a, meditate, today, 3)
+    await check_in(client, a, pages, today, 3)
+    body = await profile(client, b, a_id)
+
+    rows = {h["name"]: h for h in body["shared_habits"]}
+    assert rows["Meditate"]["last7_skipped"] == [False] * 6 + [True]
+    assert rows["Meditate"]["last7_done"] == [False] * 5 + [True, False]
+    assert rows["Pages"]["last7"][-1] == 3
+    assert rows["Pages"]["last7_skipped"] == [False] * 7
+    assert rows["Run"]["last7_skipped"] == [False] * 7
+    assert body["summary"]["today_percent"] == before["summary"]["today_percent"] == 33
 
 
 async def test_sharing_after_the_friendship_ended_inserts_nothing(client):
