@@ -346,6 +346,7 @@ async function onDragEnd() {
                 v-for="date in days"
                 :key="date"
                 class="text-muted w-9 text-center text-[10px] leading-tight uppercase"
+                data-testid="date-header"
               >
                 <div>{{ weekdayShort(date) }}</div>
                 <div
@@ -363,6 +364,7 @@ async function onDragEnd() {
                 v-for="item in store.items"
                 :key="item.habit.id"
                 class="border-default flex h-14 w-full items-center justify-start gap-2 border-b px-2"
+                data-testid="grid-cells"
               >
                 <template v-for="date in days" :key="date">
                   <HabitNumberCell

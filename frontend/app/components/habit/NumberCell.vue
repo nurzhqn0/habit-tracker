@@ -1,3 +1,7 @@
+<script lang="ts">
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+</script>
+
 <script setup lang="ts">
 const props = defineProps<{
   value: number | undefined; // stored x1000
@@ -18,6 +22,11 @@ const reached = computed(() => {
   if (real.value === null) return false;
   return props.targetType === 0 ? real.value >= props.targetValue : real.value <= props.targetValue;
 });
+const exact = computed(() => (real.value !== null ? String(real.value) : "-"));
+const label = computed(() =>
+  real.value === null || exact.value.length <= 4 ? exact.value : compact.format(real.value),
+);
+const title = computed(() => (label.value !== exact.value ? exact.value : undefined));
 
 function openPopover() {
   input.value = real.value !== null ? String(real.value) : "";
@@ -36,21 +45,23 @@ function save() {
 <template>
   <div
     v-if="readonly"
-    class="flex h-9 min-w-9 items-center justify-center rounded-md px-1 text-xs tabular-nums"
+    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums"
     :class="reached ? 'font-bold' : 'text-dimmed'"
     :style="reached ? { color } : {}"
+    :title="title"
   >
-    {{ real !== null ? real : "-" }}
+    {{ label }}
   </div>
   <UPopover v-else v-model:open="open">
     <button
       type="button"
-      class="flex h-9 min-w-9 items-center justify-center rounded-md px-1 text-xs tabular-nums transition hover:bg-elevated"
+      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums transition hover:bg-elevated"
       :class="reached ? 'font-bold' : 'text-dimmed'"
       :style="reached ? { color } : {}"
+      :title="title"
       @click="openPopover"
     >
-      {{ real !== null ? real : "-" }}
+      {{ label }}
     </button>
 
     <template #content>

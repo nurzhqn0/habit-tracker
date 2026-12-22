@@ -319,3 +319,76 @@ test("cancel closes the delete habit dialog and keeps the habit", async ({ page 
   await expect(dialog).toHaveCount(0);
   await api("GET", `/habits/${seed.yesNo}`);
 });
+
+function gridProblems(page: Page) {
+  return page.evaluate(() => {
+    const center = (box: DOMRect) => box.x + box.width / 2;
+    const headers = [...document.querySelectorAll('[data-testid="date-header"]')];
+    const columns = headers.map((el) => center(el.getBoundingClientRect()));
+    const problems: string[] = [];
+    for (const row of document.querySelectorAll('[data-testid="grid-cells"]')) {
+      [...row.children].forEach((cell, i) => {
+        const box = cell.getBoundingClientRect();
+        const off = Math.abs(center(box) - columns[i]!);
+        if (off > 1) problems.push(`column ${i}: off by ${Math.round(off)}px`);
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const text = range.getBoundingClientRect();
+        if (text.left < box.left - 0.5 || text.right > box.right + 0.5) {
+          problems.push(`column ${i}: "${cell.textContent!.trim()}" overflows by ${Math.round(text.width - box.width)}px`);
+        }
+      });
+    }
+    return problems;
+  });
+}
+
+test("large measured values stay under their date columns", async ({ page }) => {
+  const habit = { type: 1, color: 11, freq_num: 1, freq_den: 1, target_type: 0, target_value: 20, unit: "pages" };
+  const { id } = await api("POST", "/habits", { ...habit, name: "Screens big numbers" });
+  try {
+    for (const [ago, value] of [2519, 12500, 1234.5, 0.003, 12500000].entries()) {
+      const date = new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+      await api("PUT", `/habits/${id}/entries/${date}`, { value: value * 1000 });
+    }
+    await login(page);
+    const row = page.getByTestId("grid-cells").filter({ hasText: "2519" });
+    for (const [period, days] of [["Week", 7], ["Month", 31]] as const) {
+      await page.getByRole("combobox", { name: "Period" }).click();
+      await page.getByRole("option", { name: period }).click();
+      await expect(page.getByTestId("date-header")).toHaveCount(days);
+      await expect(row.getByRole("button")).toHaveCount(days);
+      await expect.poll(() => gridProblems(page), period).toEqual([]);
+    }
+
+    const shown = (await row.getByRole("button").allInnerTexts()).slice(0, 5);
+    expect(shown).toEqual(["2519", "12.5K", "1.23K", "0.003", "12.5M"]);
+    await expect(row.getByTitle("1234.5", { exact: true })).toHaveText("1.23K");
+    await expect(row.getByTitle("2519", { exact: true })).toHaveCount(0);
+    await row.getByTitle("12500", { exact: true }).click();
+    await expect(page.getByRole("spinbutton")).toHaveValue("12500");
+  } finally {
+    await api("DELETE", `/habits/${id}`);
+  }
+});
+
+test("a user without a photo sees initials after a full page load, not a broken image", async ({ page }) => {
+  await login(page);
+  // The photo has to 404 before the app hydrates, as it does on a real connection.
+  await page.route("**/api/v1/avatars/*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/_nuxt/*.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto("/app/profile");
+  await settle(page);
+
+  for (const area of ["panel", "sidebar"]) {
+    const region = page.locator(`[id^="dashboard-${area}-"]`);
+    await expect.soft(region.getByText("TU", { exact: true }), area).toBeVisible();
+    const broken = await region
+      .locator("img")
+      .evaluateAll((images) => (images as HTMLImageElement[]).filter((i) => i.complete && !i.naturalWidth).length);
+    expect.soft(broken, area).toBe(0);
+  }
+});
