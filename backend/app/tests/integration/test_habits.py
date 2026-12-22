@@ -138,16 +138,16 @@ async def test_yes_auto_fill_for_weekly_habit(client):
     headers = bearer(await login(client, 2008))
     habit = await create_habit(client, headers, name="Weekly", freq_num=1, freq_den=7)
 
-    d = TODAY - timedelta(days=3)
+    d = TODAY - timedelta(days=TODAY.weekday() + 7)
     await client.post(f"/habits/{habit['id']}/entries/{d}/toggle", headers=headers)
 
     entries = await client.get(
         f"/habits/{habit['id']}/entries",
-        params={"from": str(TODAY - timedelta(days=10)), "to": str(TODAY)},
+        params={"from": str(d), "to": str(TODAY)},
         headers=headers,
     )
     values = {e["date"]: e["value"] for e in entries.json()}
     assert values[str(d)] == 2
-    # The 6 days after the manual check are auto-filled (weekly frequency).
+    # The rest of the Monday-to-Sunday week is auto-filled.
     assert values[str(d + timedelta(days=1))] == 1
     assert values[str(d + timedelta(days=3))] == 1
