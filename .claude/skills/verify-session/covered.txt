@@ -1,5 +1,5 @@
 78b9084e07170b7c66f1598447ae8450e3cc1c90 backend/app/application/use_cases/auth.py
 db92155b459cf7c2b0f5872277eef52ebf087dfb backend/app/infrastructure/repositories/token_repo.py
 35d57c639233b1ec0b89bd2666f8d4a9cf4d151a backend/app/api/routers/auth.py
-63aba4dacbe5c7d671e7d31119d30d11fa1d0ee4 frontend/app/services/api/client.ts
+2b18e818dbbdef6b4f2e429548159f43d5bea97c frontend/app/services/api/client.ts
 828fbde6d7e507a61e2601d720d1217b586e5bac frontend/app/stores/auth.ts

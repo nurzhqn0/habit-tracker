@@ -22,7 +22,7 @@ It does if it changes any row of this table, or adds code that writes `hf_access
 | `TabSendsRefresh` | `tryRefresh`, then `doRefresh` up to the POST, in `frontend/app/services/api/client.ts` |
 | `ServerLooksUpToken` | `refresh_session` up to the `ForbiddenError`, with `TokenRepo.get_valid` in `backend/app/infrastructure/repositories/token_repo.py` |
 | `ServerRotatesToken` | `refresh_session` from `TokenRepo.retire` to `commit` |
-| `AppliesAnswer` | `doRefresh`, the two comparisons of the stored token with `sent`, and the token refs that `apiFetch` takes again after a 401 |
+| `AppliesAnswer` | `doRefresh`, the two comparisons of the stored token with `sent`, and `latest`, which reads the stored token again |
 | `TabStoresNewToken` | `doRefresh`, the two assignments after the POST |
 | `TabDropsTokens` | `doRefresh` catch, status 401 or 403 |
 | `TabKeepsTokensOnError`, `AnswerIsLost` | `doRefresh` catch, any other failure |
@@ -84,7 +84,7 @@ To replay a path on the real app, start it with the `verify` skill and use Playw
 
 ## What is broken today
 
-No screen has a logout button today: only the store action `logout` exists. Findings 1 to 4 need one, or another caller of it.
+No screen has a logout button today: only the store action `logout` exists. Findings 1, 3 and 4 need one, or another caller of it. Finding 2 does not: the Mini App signs in each time it opens, also over an existing session.
 
 All six were reproduced on the real code at the sync commit. Findings 1 to 5 each have a `finding-*.cfg` that must keep failing until the code is fixed. Finding 6 is outside the model.
 
@@ -114,7 +114,8 @@ Not covered:
 - Access tokens. One that was copied works until it expires, up to 15 minutes, also after a logout.
 - `restore` and what the page shows, as opposed to which token is stored.
 - The 30 day expiry, and a stolen token used within the grace window.
-- A Mini App login on top of an existing session, which leaves the older token working.
+- A Mini App login on top of an existing session. It leaves the older token working, and it can take the place of the logout in finding 2.
+- Which account a repeated request lands in. `apiFetch` compares the user in the access token before it repeats one, and `session.spec.ts` checks that.
 - Checking Telegram's signatures.
 - A change that makes a known finding worse without making a new property fail.
 

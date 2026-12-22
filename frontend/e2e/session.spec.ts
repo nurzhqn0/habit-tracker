@@ -21,7 +21,11 @@ async function stored(page: Page, name: "hf_access" | "hf_refresh") {
 }
 
 /** Holds the next refresh. `answer` runs when it is sent and returns how to deliver the reply later. */
-async function holdRefresh(page: Page, answer: (route: Route) => Promise<() => Promise<void>>) {
+async function holdRefresh(
+  page: Page,
+  answer: (route: Route) => Promise<() => Promise<void>>,
+  send = (page: Page) => nav(page, "Rooms"),
+) {
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let sent!: () => void;
@@ -37,12 +41,13 @@ async function holdRefresh(page: Page, answer: (route: Route) => Promise<() => P
     { times: 1 },
   );
 
-  // A wrong access token makes the next page's request answer 401, which sends the refresh.
+  // An access token with a broken signature makes the next request answer 401, which sends the refresh.
   await page.evaluate(() => {
-    document.cookie = "hf_access=wrong; path=/; max-age=2592000; secure; samesite=none";
-    localStorage.setItem("hf_access", "wrong");
+    const broken = `${localStorage.getItem("hf_access")}x`;
+    document.cookie = `hf_access=${broken}; path=/; max-age=2592000; secure; samesite=none`;
+    localStorage.setItem("hf_access", broken);
   });
-  await nav(page, "Rooms");
+  await send(page);
   await held;
 
   return async (status: number) => {
@@ -133,4 +138,56 @@ test("a refresh answered after its page was left is stored whole", async ({ page
   const after = await stored(page, "hf_refresh");
   expect(after.local).not.toBe(before.local);
   expect(after.cookie).toBe(after.local);
+});
+
+/** Starts creating a habit without waiting for the answer. */
+async function createHabit(page: Page, name: string) {
+  await pinia(
+    page,
+    `void s.get("habits").createHabit({ name: ${JSON.stringify(name)}, type: 0, color: 1, freq_num: 1, freq_den: 1 }).catch(() => {})`,
+  );
+}
+
+const habitPosts = (page: Page) => {
+  const statuses: number[] = [];
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && r.url().endsWith("/habits")) statuses.push(r.status());
+  });
+  return statuses;
+};
+
+test("a write waiting for a refresh is not repeated as the next person", async ({ page }) => {
+  await openHabits(page);
+  const posts = habitPosts(page);
+  const deliver = await holdRefresh(page, lateGrant, (p) => createHabit(p, `Mine ${Date.now()}`));
+  await logout(page);
+  // The API knows one test user, so the next person is a token that names someone else.
+  await page.evaluate(() => {
+    const part = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "");
+    const user = { id: 987654, telegram_id: 987654, first_name: "Someone else" };
+    const access_token = `${part({ alg: "HS256" })}.${part({ sub: "987654" })}.signature`;
+    (window as any).useNuxtApp().$pinia._s.get("auth")._applyTokens({ access_token, refresh_token: "other", user });
+  });
+  await deliver(200);
+
+  expect(posts).toEqual([401]);
+});
+
+test("a write waiting for a refresh is repeated when another tab refreshed first", async ({ page }) => {
+  await openHabits(page);
+  const posts = habitPosts(page);
+  const other = await page.context().newPage();
+  await other.goto("/app");
+  await other.waitForLoadState("networkidle");
+  const deliver = await holdRefresh(page, lateGrant, (p) => createHabit(p, `Shared ${Date.now()}`));
+  const before = await stored(other, "hf_refresh");
+  const refreshed = other.waitForResponse("**/auth/refresh");
+  await nav(other, "Rooms");
+  expect((await refreshed).status()).toBe(200);
+  await expect.poll(async () => (await stored(other, "hf_refresh")).cookie).not.toBe(before.cookie);
+  const fromOther = await stored(other, "hf_refresh");
+  await deliver(200);
+
+  expect(await stored(page, "hf_refresh")).toEqual(fromOther);
+  expect(posts).toEqual([401, 201]);
 });
