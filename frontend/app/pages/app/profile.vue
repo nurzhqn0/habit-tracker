@@ -12,6 +12,7 @@ definePageMeta({ layout: "dashboard" });
 useHead({ title: "Profile" });
 
 const auth = useAuthStore();
+const authPhoto = useAuthPhoto();
 const cache = useCacheStore();
 const toast = useToast();
 const { isMiniApp, webApp } = useTelegram();
@@ -177,7 +178,7 @@ async function rotate() {
         <UCard>
           <div class="flex items-center gap-4">
             <UAvatar
-              :src="auth.user?.photo_url ?? undefined"
+              :src="authPhoto"
               :alt="auth.user?.first_name"
               size="3xl"
             />

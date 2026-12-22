@@ -2,6 +2,7 @@
 import type { NavigationMenuItem } from "@nuxt/ui";
 
 const auth = useAuthStore();
+const authPhoto = useAuthPhoto();
 const { load: loadPrefs } = usePreferences();
 const route = useRoute();
 const { isMiniApp } = useTelegram();
@@ -68,7 +69,7 @@ function isActive(to: string): boolean {
 
       <template #footer="{ collapsed }">
         <div v-if="auth.isLoggedIn" class="flex w-full items-center gap-2" :class="collapsed ? 'flex-col' : ''">
-          <UAvatar :src="auth.user?.photo_url ?? undefined" :alt="auth.user?.first_name" size="sm" />
+          <UAvatar :src="authPhoto" :alt="auth.user?.first_name" size="sm" />
           <UTooltip v-if="!collapsed" :text="auth.user?.first_name" class="flex-1 min-w-0">
             <span class="block truncate text-sm text-muted">
               {{ auth.user?.first_name }}

@@ -41,7 +41,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 31 | `record_entry_activity` writes a room activity event for a linked habit without checking the user is still a room member | idea | |
 | 32 | Room admin member view (`/rooms/{r}/members/{m}/habits/{id}` and its `/stats/all`) returns the member's private personal habit when its id equals a room habit id in that room: `get_owned` runs before the room lookup | done | |
 | 33 | Choose what to share from a friend's page | done | [33-share-from-friend-page.md](33-share-from-friend-page.md) |
-| 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | idea | |
+| 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | done | |
 | 35 | A skipped day (value 3) on a measurable habit shows as 0.003 in the grid | idea | |
 | 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | idea | |
 | 37 | A token refresh from an open tab that answers after a logout signs the person back in, switches the browser to the previous person, or wipes a new sign-in; one that answers after its page was left is lost, which signs the person out later | done | |
