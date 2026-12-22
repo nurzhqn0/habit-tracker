@@ -41,7 +41,7 @@ watch(period, refresh);
         >
           <span
             class="w-6 text-center font-bold"
-            :class="index === 0 ? 'text-warning' : 'text-muted'"
+            :class="index === 0 ? 'text-warning-700 dark:text-warning' : 'text-muted'"
           >
             {{ index + 1 }}
           </span>

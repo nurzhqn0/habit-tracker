@@ -8,7 +8,7 @@ import {
   weekdayShort,
   dayOfMonth,
 } from "~/composables/useDates";
-import { paletteColor } from "~/composables/usePalette";
+import { paletteColor, paletteText } from "~/composables/usePalette";
 
 definePageMeta({ layout: "dashboard" });
 useHead({ title: "Habits" });
@@ -300,7 +300,7 @@ async function onDragEnd() {
                   <div class="min-w-0 flex-1">
                     <p
                       class="truncate text-sm font-medium"
-                      :style="{ color: paletteColor(item.habit.color) }"
+                      :style="{ color: paletteText(paletteColor(item.habit.color)) }"
                     >
                       {{ item.habit.name }}
                     </p>
@@ -345,7 +345,7 @@ async function onDragEnd() {
               <div
                 v-for="date in days"
                 :key="date"
-                class="text-muted w-9 text-center text-[10px] leading-tight uppercase"
+                class="text-muted w-9 text-center text-[11px] leading-tight uppercase"
                 data-testid="date-header"
               >
                 <div>{{ weekdayShort(date) }}</div>
@@ -369,6 +369,8 @@ async function onDragEnd() {
                 <template v-for="date in days" :key="date">
                   <HabitNumberCell
                     v-if="item.habit.type === 1"
+                    :name="item.habit.name"
+                    :date="date"
                     :value="item.entries[date]"
                     :target-value="item.habit.target_value"
                     :target-type="item.habit.target_type"
@@ -378,6 +380,8 @@ async function onDragEnd() {
                   />
                   <HabitCheckmarkCell
                     v-else
+                    :name="item.habit.name"
+                    :date="date"
                     :value="item.entries[date]"
                     :color="paletteColor(item.habit.color)"
                     :show-question-marks="prefs?.show_question_marks ?? false"

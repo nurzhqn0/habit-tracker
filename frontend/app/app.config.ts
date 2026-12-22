@@ -10,6 +10,20 @@ export default defineAppConfig({
         color: { neutral: { fallback: "text-toned" } },
       },
     },
+    badge: {
+      variants: {
+        // The default 10px is too small to read.
+        size: { sm: { base: "text-[11px]/3" } },
+      },
+    },
+    toast: {
+      // The default 20px Close button is under the 24px minimum target.
+      slots: { close: "p-0.5" },
+    },
+    // Placeholders: the dimmed default is under 4.5:1.
+    input: { slots: { base: "placeholder:text-muted" } },
+    inputNumber: { slots: { base: "placeholder:text-muted" } },
+    textarea: { slots: { base: "placeholder:text-muted" } },
     dashboardNavbar: {
       slots: {
         // Grow the header by the top inset so the app bg fills the notch /

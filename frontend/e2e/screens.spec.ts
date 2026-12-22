@@ -114,6 +114,15 @@ const SCREENS: Screen[] = [
     open: (p) => p.getByRole("button", { name: "New habit" }).click(),
     ready: (p) => p.getByPlaceholder("e.g. Meditate"),
   },
+  {
+    name: "habit reminder",
+    path: () => `/app/habits/${seed.yesNo}`,
+    open: async (p) => {
+      await p.getByRole("button", { name: "Edit" }).click();
+      await p.getByRole("dialog").getByRole("switch").first().click();
+    },
+    ready: (p) => p.getByRole("dialog").locator('input[type="time"]'),
+  },
   { name: "yes/no habit", path: () => `/app/habits/${seed.yesNo}`, ready: stats },
   { name: "measurable habit", path: () => `/app/habits/${seed.measured}`, ready: stats },
   { name: "rooms", path: () => "/app/rooms", ready: (p) => p.getByRole("link", { name: /Screens room/ }) },
@@ -154,6 +163,7 @@ const SCREENS: Screen[] = [
   { name: "admin room", path: () => `/app/admin/rooms/${seed.room}`, ready: (p) => p.getByText("Screens room habit") },
   { name: "invalid room join", path: () => "/app/rooms/join/nope", ready: invalid, centered: true },
   { name: "invalid friend join", path: () => "/app/friends/join/nope", ready: invalid, centered: true },
+  { name: "not found", path: () => "/nope", ready: (p) => p.getByRole("heading", { name: "Page not found" }) },
 ];
 
 async function settle(page: Page) {
@@ -164,93 +174,144 @@ async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
-/** What is wrong with the screen as it stands. Contrast covers buttons, links and
- *  tabs, and skips two things that predate this check: text or fill in a user-picked habit color, and the
- *  deliberately faint day cells that have no value or an unmet target. */
-function audit(page: Page, gridScrollsSideways: boolean) {
-  return page.evaluate(
-    ({ palette, gridScrollsSideways }) => {
-      const problems: string[] = [];
-      const attributes = ["placeholder", "title", "aria-label"].flatMap((name) =>
-        [...document.querySelectorAll(`[${name}]`)].map((el) => el.getAttribute(name)),
-      );
-      const text = [document.title, document.body.innerText, ...attributes].join("\n");
-      for (const [snippet] of text.matchAll(/.{0,30}[—–].{0,30}/g)) problems.push(`dash: ${snippet}`);
-
-      const scrollers = [document.documentElement];
-      if (!gridScrollsSideways) {
-        scrollers.push(...document.querySelectorAll<HTMLElement>('[id^="dashboard-panel-"] [data-slot="body"]'));
-      }
-      scrollers.push(...document.querySelectorAll<HTMLElement>('[role="tablist"]'));
-      for (const el of scrollers) {
-        const extra = el.scrollWidth - el.clientWidth;
-        if (extra > 1) problems.push(`overflow: ${el.getAttribute("role") ?? el.tagName} by ${extra}px`);
-      }
-
-      for (const el of document.querySelectorAll("body *")) {
-        if (el instanceof HTMLUnknownElement) problems.push(`unknown element: <${el.localName}>`);
-      }
-
-      const habitColors = palette.map((hex) => {
-        const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-        return `rgb(${r}, ${g}, ${b})`;
-      });
-      const usesHabitColor = (el: HTMLElement | null): boolean =>
-        !!el &&
-        (habitColors.some((c) => `${el.style.color} ${el.style.backgroundColor}`.includes(c)) ||
-          usesHabitColor(el.parentElement));
-
-      const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", {
-        willReadFrequently: true,
-      })!;
-      const paint = (color: string) => {
-        context.fillStyle = color;
-        context.fillRect(0, 0, 1, 1);
-      };
-      const luminance = () => {
-        const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => {
-          const c = v / 255;
-          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-      };
-
-      const controls = 'button:not(:disabled), a[href], [role="tab"]:not(:disabled)';
-      for (const control of document.querySelectorAll<HTMLElement>(controls)) {
-        if (control.matches('button[aria-label^="20"], button.tabular-nums.text-dimmed')) continue;
-        const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          const label = walker.currentNode.textContent!.trim();
-          const el = walker.currentNode.parentElement!;
-          if (!label || el.offsetWidth <= 1 || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
-            continue;
-          }
-          if (usesHabitColor(el)) continue;
-
-          const chain: Element[] = [];
-          for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node);
-          let opacity = 1;
-          paint("#fff");
-          for (const node of chain) {
-            const style = getComputedStyle(node);
-            opacity *= Number(style.opacity);
-            paint(style.backgroundColor);
-            const before = getComputedStyle(node, "::before");
-            if (before.content !== "none" && before.position === "absolute") paint(before.backgroundColor);
-          }
-          const background = luminance();
-          context.globalAlpha = opacity;
-          paint(getComputedStyle(el).color);
-          context.globalAlpha = 1;
-          const foreground = luminance();
-          const ratio = (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
-          if (ratio < 4.5) problems.push(`contrast ${ratio.toFixed(2)}: ${label}`);
+/** Visible text, SVG text and field placeholders included, that is under 11px or under 4.5:1.
+ *  Text in disabled controls is exempt from contrast. */
+function textProblems(page: Page) {
+  return page.evaluate(() => {
+    const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", {
+      willReadFrequently: true,
+    })!;
+    // Colors are premultiplied [r, g, b, a], so layers and group opacity compose exactly.
+    const rgba = (color: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = [...context.getImageData(0, 0, 1, 1).data].map((v) => v / 255);
+      return [r! * a!, g! * a!, b! * a!, a!];
+    };
+    const over = (top: number[], under: number[]) => top.map((v, i) => v + under[i]! * (1 - top[3]!));
+    const luminance = (el: Element, textColor?: string) => {
+      let layer = textColor ? rgba(textColor) : [0, 0, 0, 0];
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        let background = rgba(style.backgroundColor);
+        const before = getComputedStyle(node, "::before");
+        if (before.content !== "none" && before.position === "absolute") {
+          background = over(rgba(before.backgroundColor), background);
         }
+        layer = over(layer, background).map((v) => v * Number(style.opacity));
       }
-      return [...new Set(problems)];
-    },
-    { palette: [...PALETTE], gridScrollsSideways },
-  );
+      const [r, g, b] = over(layer, [1, 1, 1, 1]).map((c) =>
+        c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+
+    const texts: [Element, string, string][] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const label = walker.currentNode.textContent!.trim();
+      const el = walker.currentNode.parentElement!;
+      if (label) texts.push([el, label, getComputedStyle(el)[el instanceof SVGElement ? "fill" : "color"]]);
+    }
+    for (const field of document.querySelectorAll<HTMLInputElement>("input[placeholder], textarea[placeholder]")) {
+      if (!field.value) texts.push([field, field.placeholder, getComputedStyle(field, "::placeholder").color]);
+    }
+
+    const problems: string[] = [];
+    for (const [el, label, color] of texts) {
+      if (el.getBoundingClientRect().width <= 1 || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+        continue;
+      }
+      const scale = el instanceof SVGGraphicsElement ? el.getScreenCTM()!.a : 1;
+      const size = parseFloat(getComputedStyle(el).fontSize) * scale;
+      if (size < 11) problems.push(`${Math.round(size * 10) / 10}px text: ${label}`);
+      if (el.closest(':disabled, [aria-disabled="true"]')) continue;
+      const background = luminance(el);
+      const foreground = luminance(el, color);
+      const ratio = (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
+      if (ratio < 4.5) problems.push(`contrast ${ratio.toFixed(2)}: ${label}`);
+    }
+    return problems;
+  });
+}
+
+async function inBothThemes(page: Page, check: (page: Page) => Promise<string[]>) {
+  const problems: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(async (dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      const transitions = () => document.getAnimations().filter((a) => a instanceof CSSTransition);
+      for (let running = transitions(); running.length; running = transitions()) {
+        await Promise.all(running.map((a) => a.finished.catch(() => {})));
+      }
+    }, theme === "dark");
+    problems.push(...[...new Set(await check(page))].map((problem) => `${theme} ${problem}`));
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  return problems;
+}
+
+const CONTROL_ROLES = new Set([
+  "button", "combobox", "link", "textbox", "searchbox", "spinbutton", "checkbox", "radio", "switch", "tab", "InputTime",
+]);
+
+/** Read from the browser's own accessibility tree, so it sees what a screen reader is given. */
+async function accessibilityProblems(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  const exposed = nodes.filter((node) => !node.ignored);
+  const problems: string[] = [];
+  for (const node of exposed) {
+    if (!CONTROL_ROLES.has(node.role?.value) || String(node.name?.value ?? "").trim()) continue;
+    const { node: dom } = await cdp.send("DOM.describeNode", { backendNodeId: node.backendDOMNodeId! });
+    problems.push(`no name: ${node.role!.value} <${dom.localName} ${(dom.attributes ?? []).join(" ").slice(0, 100)}>`);
+  }
+  await cdp.detach();
+  // A dialog hides the rest of the page from the tree, <main> with it.
+  const mains = exposed.filter((node) => node.role?.value === "main").length;
+  if (mains !== 1 && !(await page.getByRole("dialog").count())) problems.push(`${mains} main landmarks`);
+  return problems;
+}
+
+/** What is wrong with the screen as it stands. Text is measured in the light and the dark theme.
+ *  Every control needs an accessible name, the page one <main> and headings that start at level 1
+ *  without a skip. Also no dashes, sideways overflow or components that did not resolve. */
+async function audit(page: Page, gridScrollsSideways: boolean) {
+  const layout = await page.evaluate((gridScrollsSideways) => {
+    const problems: string[] = [];
+    const attributes = ["placeholder", "title", "aria-label"].flatMap((name) =>
+      [...document.querySelectorAll(`[${name}]`)].map((el) => el.getAttribute(name)),
+    );
+    const text = [document.title, document.body.innerText, ...attributes].join("\n");
+    for (const [snippet] of text.matchAll(/.{0,30}[—–].{0,30}/g)) problems.push(`dash: ${snippet}`);
+
+    const scrollers = [document.documentElement];
+    if (!gridScrollsSideways) {
+      scrollers.push(...document.querySelectorAll<HTMLElement>('[id^="dashboard-panel-"] [data-slot="body"]'));
+    }
+    scrollers.push(...document.querySelectorAll<HTMLElement>('[role="tablist"]'));
+    for (const el of scrollers) {
+      const extra = el.scrollWidth - el.clientWidth;
+      if (extra > 1) problems.push(`overflow: ${el.getAttribute("role") ?? el.tagName} by ${extra}px`);
+    }
+
+    for (const el of document.querySelectorAll("body *")) {
+      if (el instanceof HTMLUnknownElement) problems.push(`unknown element: <${el.localName}>`);
+    }
+
+    const mains = document.querySelectorAll("main").length;
+    if (mains !== 1) problems.push(`${mains} <main> elements`);
+    const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+      .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
+      .map((el) => Number(el.localName[1]));
+    if (levels[0] !== 1) problems.push(`headings start at ${levels[0] ? `h${levels[0]}` : "nothing"}`);
+    levels.forEach((level, i) => {
+      if (i && level > levels[i - 1]! + 1) problems.push(`headings skip from h${levels[i - 1]} to h${level}`);
+    });
+    return problems;
+  }, gridScrollsSideways);
+  return [...new Set([...layout, ...(await accessibilityProblems(page)), ...(await inBothThemes(page, textProblems))])];
 }
 
 async function offCenter(page: Page) {
@@ -262,7 +323,7 @@ async function offCenter(page: Page) {
 }
 
 for (const viewport of VIEWPORTS) {
-  test(`every screen at ${viewport.width}x${viewport.height} has no dashes, overflow, missing components or faint controls`, async ({ page }) => {
+  test(`every screen at ${viewport.width}x${viewport.height} has readable text and named controls`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize(viewport);
     const errors: string[] = [];
@@ -302,6 +363,8 @@ test("a failed habits load offers a retry, not the empty state", async ({ page }
   const retry = page.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible();
   await expect(page.getByText("No habits yet")).toHaveCount(0);
+  const close = (await page.getByRole("button", { name: "Close" }).boundingBox())!;
+  expect.soft(Math.min(close.width, close.height), "toast close button").toBeGreaterThanOrEqual(24);
   await page.unroute(/\/habits\/overview/);
   await settle(page);
   await retry.click();
@@ -391,4 +454,105 @@ test("a user without a photo sees initials after a full page load, not a broken 
       .evaluateAll((images) => (images as HTMLImageElement[]).filter((i) => i.complete && !i.naturalWidth).length);
     expect.soft(broken, area).toBe(0);
   }
+});
+
+const dayKey = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+
+/** Three habits in every palette color, with a value for each way a day can be drawn. */
+const PALETTE_HABITS = PALETTE.flatMap((_, color) =>
+  [
+    { kind: "Yes", type: 0, target_type: 0, values: [2, 1, 3, 0] },
+    { kind: "Least", type: 1, target_type: 0, values: [15000, 9900, 5000, 1000, 3, 0] },
+    { kind: "Most", type: 1, target_type: 1, values: [5000, 20000, 0] },
+  ].map(({ kind, values, ...shape }, i) => ({
+    habit: {
+      ...shape, id: 1000 + color * 3 + i, uuid: `p-${color}-${i}`, name: `${kind} ${color + 1}`, question: "",
+      description: "", color, position: color * 3 + i, freq_num: 1, freq_den: 1, reminder_hour: null,
+      reminder_min: null, reminder_days: 127, target_value: shape.type ? 10 : 0, unit: shape.type ? "pages" : "",
+      created_at: "2026-01-01T00:00:00",
+    },
+    score: 0.5,
+    streak: 4,
+    entries: Object.fromEntries(values.map((value, ago) => [dayKey(ago), value])),
+    notes: {},
+  })),
+);
+
+async function mockPalette(page: Page) {
+  await page.route(/\/api\/v1\/habits\//, (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith("/overview")) return route.fulfill({ json: PALETTE_HABITS, headers: CORS });
+    const item = PALETTE_HABITS.find((h) => String(h.habit.id) === pathname.split("/")[4]);
+    if (!item) return route.continue();
+    if (!pathname.endsWith("/stats/all")) return route.fulfill({ json: item.habit, headers: CORS });
+    const { type, target_type, target_value } = item.habit;
+    const json = {
+      overview: { score_today: 0.5, score_month_diff: 0.1, score_year_diff: -0.1, total_count: 40, streak: 4 },
+      scores: Array.from({ length: 60 }, (_, i) => ({ date: dayKey(59 - i), value: i / 60 })),
+      history: { today: dayKey(0), first_weekday: 0, type, target_type, target_value, entries: item.entries },
+      bar: Array.from({ length: 24 }, (_, i) => ({ date: dayKey((23 - i) * 7), value: (i + 1) * 700_000 })),
+      weekdays: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, value: weekday })),
+      frequency: Array.from({ length: 30 }, (_, i) => ({
+        month: `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+        weekdays: [1, 2, 3, 4, 3, 2, 1],
+      })),
+      streaks: [1, 10, 30].map((length) => ({ start: dayKey(length * 3), end: dayKey(length * 2), length })),
+      target: [{ period: "week", actual: 5, target: 10 }],
+      notes: [{ date: dayKey(1), value: 2, notes: "A note" }],
+    };
+    return route.fulfill({ json, headers: CORS });
+  });
+}
+
+test("all 20 habit colors are readable as names, values and history days", async ({ page }) => {
+  test.setTimeout(240_000);
+  await login(page);
+  await mockPalette(page);
+  await page.goto("/app");
+  await settle(page);
+  await expect(page.getByTestId("habit-row")).toHaveCount(PALETTE_HABITS.length);
+  expect.soft(await inBothThemes(page, textProblems), "habits grid").toEqual([]);
+
+  for (const { habit } of PALETTE_HABITS) {
+    await page.evaluate(
+      (path) => (window as any).useNuxtApp().$router.push(path),
+      `/app/habits/${habit.id}`,
+    );
+    await expect(page.getByRole("heading", { name: habit.name })).toBeVisible();
+    await expect(page.locator(`button[title="${dayKey(0)}"]`)).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect.soft(await inBothThemes(page, textProblems), `${habit.name} in ${PALETTE[habit.color]}`).toEqual([]);
+  }
+});
+
+test("charts that scroll sideways can be scrolled with the keyboard", async ({ page }) => {
+  await page.setViewportSize(VIEWPORTS[0]!);
+  await login(page);
+  await mockPalette(page);
+  await page.goto(`/app/habits/${PALETTE_HABITS[1]!.habit.id}`);
+  await expect(stats(page)).toBeVisible();
+  await settle(page);
+  for (const name of ["Score chart", "History calendar", "Totals chart", "Frequency chart"]) {
+    const chart = page.getByRole("group", { name });
+    await chart.focus();
+    await expect(chart, name).toBeFocused();
+    const start = await chart.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => chart.evaluate((el) => el.scrollLeft), name).toBeLessThan(start);
+    expect(await chart.evaluate((el) => getComputedStyle(el).outlineStyle), name).not.toBe("none");
+  }
+});
+
+test("an unknown path shows a themed page that leads back to the app", async ({ page }) => {
+  await login(page);
+  await page.evaluate(() => localStorage.setItem("nuxt-color-mode", "dark"));
+  await page.goto("/nope");
+  await settle(page);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("heading")).toHaveText("Page not found");
+  await expect(page.getByText("Page not found")).toHaveCount(1);
+  await page.getByRole("button", { name: "Back to app" }).click();
+  await page.waitForURL("**/app");
+  await expect(page.getByTestId("habit-row").first()).toBeVisible();
 });

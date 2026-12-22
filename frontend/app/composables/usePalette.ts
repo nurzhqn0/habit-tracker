@@ -9,3 +9,19 @@ export const PALETTE = [
 export function paletteColor(index: number): string {
   return PALETTE[index] ?? PALETTE[8]!;
 }
+
+/** A habit color as text: mixed toward the highlighted token so all 20 reach 4.5:1 in both themes. */
+export function paletteText(color: string): string {
+  return `color-mix(in oklab, ${color} 55%, var(--ui-text-highlighted))`;
+}
+
+/** Black or white text for a solid palette color, whichever contrasts more. */
+export function textOn(hex: string): "#000" | "#fff" {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  // Black wins when (L + 0.05) / 0.05 exceeds 1.05 / (L + 0.05).
+  return (luminance + 0.05) ** 2 > 0.05 * 1.05 ? "#000" : "#fff";
+}

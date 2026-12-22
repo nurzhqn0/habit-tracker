@@ -268,7 +268,7 @@ async function submit() {
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-3">
               <USwitch v-model="reminderEnabled" :disabled="isLinked" />
-              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" :disabled="isLinked" />
+              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" aria-label="Reminder time" :disabled="isLinked" />
             </div>
             <div v-if="reminderEnabled" class="flex gap-1">
               <UButton

@@ -252,6 +252,7 @@ async function save() {
                 v-model="reminderTime"
                 type="time"
                 class="w-32"
+                aria-label="Reminder time"
               />
             </div>
             <div v-if="reminderEnabled" class="flex gap-1">
