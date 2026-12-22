@@ -66,7 +66,7 @@ function save() {
     <button
       type="button"
       class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums transition hover:bg-elevated"
-      :class="reached ? 'font-bold' : 'text-muted'"
+      :class="reached ? 'font-bold' : 'text-muted hover:text-toned'"
       :style="reached ? { color: paletteText(color) } : {}"
       :title="title"
       :aria-label="ariaLabel"
@@ -84,6 +84,7 @@ function save() {
           min="0"
           autofocus
           :placeholder="`0 ${unit}`"
+          aria-label="Value"
           class="w-28"
         />
         <span v-if="unit" class="text-xs text-muted">{{ unit }}</span>

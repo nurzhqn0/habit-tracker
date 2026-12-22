@@ -88,6 +88,7 @@ async function remove() {
         <template #title>
           <span v-if="profile">{{ profile.first_name }}</span>
           <USkeleton v-else-if="!missing" class="h-5 w-36" />
+          <span v-else>Friend</span>
         </template>
         <template #right>
           <UDropdownMenu v-if="profile && !missing" :items="menu">
@@ -167,7 +168,7 @@ async function remove() {
                 <div class="min-w-0 flex-1">
                   <p class="truncate font-medium text-highlighted">{{ habit.name }}</p>
                   <p v-if="habit.streak >= 1" class="flex items-center gap-0.5 text-xs text-muted">
-                    <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                    <UIcon name="i-lucide-flame" class="size-3 text-warning-500 dark:text-warning" />
                     {{ habit.streak }}
                   </p>
                 </div>

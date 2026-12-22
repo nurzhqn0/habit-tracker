@@ -193,7 +193,7 @@ watch(period, () => {
                       v-if="item.streak >= 1"
                       class="flex shrink-0 items-center gap-0.5 whitespace-nowrap"
                     >
-                      <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                      <UIcon name="i-lucide-flame" class="size-3 text-warning-500 dark:text-warning" />
                       {{ formatStreak(item.streak, item.habit) }}
                     </span>
                     <span

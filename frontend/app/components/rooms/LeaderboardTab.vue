@@ -41,7 +41,7 @@ watch(period, refresh);
         >
           <span
             class="w-6 text-center font-bold"
-            :class="index === 0 ? 'text-warning-700 dark:text-warning' : 'text-muted'"
+            :class="index === 0 ? 'text-warning' : 'text-muted'"
           >
             {{ index + 1 }}
           </span>
@@ -61,7 +61,7 @@ watch(period, refresh);
           </div>
           <div class="flex items-center gap-2 text-sm tabular-nums sm:gap-4">
             <span class="text-muted flex items-center gap-1">
-              <UIcon name="i-lucide-flame" class="text-warning size-4" />{{
+              <UIcon name="i-lucide-flame" class="text-warning-500 dark:text-warning size-4" />{{
                 row.streak
               }}
             </span>

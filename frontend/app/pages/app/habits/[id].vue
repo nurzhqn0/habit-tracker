@@ -347,6 +347,7 @@ async function onDelete() {
               min="0"
               autofocus
               :placeholder="`0 ${habit?.unit ?? ''}`"
+              aria-label="Value"
               class="flex-1"
             />
             <span v-if="habit?.unit" class="text-muted text-xs">{{

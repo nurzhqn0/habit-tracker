@@ -43,7 +43,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 33 | Choose what to share from a friend's page | done | [33-share-from-friend-page.md](33-share-from-friend-page.md) |
 | 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | done | |
 | 35 | A skipped day (value 3) on a measurable habit shows as 0.003 in the grid | idea | |
-| 36 | The yellow confirm buttons (rotate link, transfer ownership) are faint in light mode, and `screens.spec.ts` does not open them. The faint number cells and history days that were part of this row are fixed and checked | idea | |
+| 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | done | |
 | 37 | A token refresh from an open tab that answers after a logout signs the person back in, switches the browser to the previous person, or wipes a new sign-in; one that answers after its page was left is lost, which signs the person out later | done | |
 | 38 | Logout revokes only the token it is sent, so an older one of the same sign-in still works for 60 seconds, or 30 days after two tabs refresh at once. Finding 4 there | idea | |
 | 39 | A lost refresh answer signs the user out when the retry comes more than 60 seconds later. Finding 5 there | idea | |

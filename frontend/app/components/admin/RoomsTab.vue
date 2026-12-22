@@ -29,6 +29,7 @@ onMounted(() =>
       v-model="search"
       icon="i-lucide-search"
       placeholder="Search by room or owner"
+      aria-label="Search by room or owner"
       class="max-w-sm"
     />
 
