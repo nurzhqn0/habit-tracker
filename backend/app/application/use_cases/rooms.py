@@ -280,8 +280,8 @@ async def get_room_habits_overview(
     session: AsyncSession,
     user_id: int,
     room_id: int,
-    from_date: Date,
-    to_date: Date,
+    from_date: Date | None,
+    to_date: Date | None,
 ) -> list[RoomHabitOverviewItem]:
     await _require_member(session, room_id, user_id)
     repo = RoomRepo(session)
@@ -300,6 +300,8 @@ async def get_room_habits_overview(
 
     prefs = await UserRepo(session).get_or_create_preferences(user_id)
     today = habit_math.user_today(prefs)
+    to_date = to_date or today
+    from_date = from_date or to_date - timedelta(days=6)
     owned_habits, linked_entries = await _load_linked_habits(session, list(user_links.values()))
 
     items: list[RoomHabitOverviewItem] = []
