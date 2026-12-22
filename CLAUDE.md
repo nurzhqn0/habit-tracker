@@ -28,6 +28,8 @@ cd backend && uv run python scripts/seed.py   # demo data
 ```
 End-to-end driving and screenshots: the `verify` skill in `.claude/skills/verify/`. Frontend component work: read `.agents/skills/nuxt-ui/` first.
 
+Design work: `/design-flow` walks brief, structure, tokens, tasks and build, `/design-review` checks the result. Output goes to `.design/<slug>/`, starting from `.design/habitflow/DESIGN_BRIEF.md`. The theme, Nuxt UI, the system fonts (CSP) and this file win over what those skills suggest. For screens that exist, skip the structure and token steps. Take review screenshots with the `verify` skill, not a Playwright MCP.
+
 Secrets live in `.env`, `frontend/.env` and the server's `.env`. All are git-ignored. Never print or commit them.
 
 ## When to ask
