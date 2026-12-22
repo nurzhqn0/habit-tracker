@@ -38,20 +38,9 @@ const days = computed(() => lastNDateKeys(dayCount.value)); // newest first
 const today = todayKey();
 
 const title = computed(() =>
-  member.value ? `${member.value.first_name} — habits` : "Member habits",
+  member.value ? `${member.value.first_name}'s habits` : "Member habits",
 );
 useHead({ title });
-
-function formatStreak(streak: number, habit: HabitOverviewItem["habit"]): string {
-  if (streak <= 0) return "";
-  if (habit.freq_den === 7) {
-    return `${streak} ${streak === 1 ? "week" : "weeks"}`;
-  }
-  if (habit.freq_den >= 30) {
-    return `${streak} ${streak === 1 ? "month" : "months"}`;
-  }
-  return `${streak} ${streak === 1 ? "day" : "days"}`;
-}
 
 const {
   data,
@@ -107,7 +96,7 @@ watch(period, () => {
           />
         </template>
         <template #title>
-          <span v-if="member">{{ member.first_name }} — habits</span>
+          <span v-if="member">{{ member.first_name }}'s habits</span>
           <USkeleton v-else class="h-5 w-36" />
         </template>
         <template #right>

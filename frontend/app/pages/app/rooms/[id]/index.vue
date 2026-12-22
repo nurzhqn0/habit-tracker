@@ -10,41 +10,13 @@ const view = useRoomViewStore();
 const roomId = Number(route.params.id);
 
 const tabs = computed(() => [
-  {
-    label: "Habits",
-    slot: "habits",
-    value: "habits",
-    icon: "i-lucide-list-checks",
-  },
+  { label: "Habits", slot: "habits", value: "habits" },
   ...(store.isAdmin || store.room?.show_leaderboard
-    ? [
-        {
-          label: "Leaderboard",
-          slot: "leaderboard",
-          value: "leaderboard",
-          icon: "i-lucide-trophy",
-        },
-      ]
+    ? [{ label: "Leaderboard", slot: "leaderboard", value: "leaderboard" }]
     : []),
-  ...(store.isAdmin
-    ? [
-        {
-          label: "Feed",
-          slot: "feed",
-          value: "feed",
-          icon: "i-lucide-activity",
-        },
-      ]
-    : []),
+  ...(store.isAdmin ? [{ label: "Feed", slot: "feed", value: "feed" }] : []),
   ...(store.isAdmin || store.room?.show_members
-    ? [
-        {
-          label: "Members",
-          slot: "members",
-          value: "members",
-          icon: "i-lucide-users",
-        },
-      ]
+    ? [{ label: "Members", slot: "members", value: "members" }]
     : []),
 ]);
 
@@ -110,7 +82,7 @@ async function leaveRoom() {
           />
         </template>
         <template #title>
-          <span v-if="store.room">{{ store.room.name }}</span>
+          <span v-if="store.room" class="truncate">{{ store.room.name }}</span>
           <USkeleton v-else class="h-5 w-32" />
         </template>
         <template #right>
@@ -122,7 +94,9 @@ async function leaveRoom() {
             v-if="store.isAdmin"
             icon="i-lucide-user-plus"
             label="Invite"
+            aria-label="Invite"
             variant="subtle"
+            :ui="{ label: 'hidden sm:inline' }"
             @click="
               () => {
                 inviteOpen = true;

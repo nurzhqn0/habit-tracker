@@ -27,7 +27,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+  <div class="flex min-h-[50vh] flex-1 flex-col items-center justify-center gap-4">
     <template v-if="failed">
       <UIcon name="i-lucide-link-2-off" class="size-10 text-muted" />
       <p class="font-semibold text-highlighted">Invite link is invalid or expired</p>

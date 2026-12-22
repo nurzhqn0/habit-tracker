@@ -38,7 +38,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+  <div class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
     <template v-if="!error">
       <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-primary" />
       <p class="text-muted">Signing you in with Telegram…</p>

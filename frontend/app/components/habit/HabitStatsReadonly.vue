@@ -8,33 +8,19 @@ const props = defineProps<{
 const s = reactive(props.stats);
 
 const color = computed(() => paletteColor(s.habit?.color ?? 8));
-
-const frequencyLabel = computed(() => {
-  if (!s.habit) return "";
-  const { freq_num: num, freq_den: den } = s.habit;
-  if (num === 1 && den === 1) return "Every day";
-  if (num === 1 && den === 7) return "Every week";
-  if (den === 7) return `${num} times per week`;
-  if (num === 1 && (den === 30 || den === 31)) return "Every month";
-  return `${num} times per ${den} days`;
-});
-
-const BUCKETS = ["day", "week", "month", "quarter", "year"];
 </script>
 
 <template>
   <div v-if="s.habit" class="mx-auto flex w-full max-w-4xl flex-col gap-4">
     <div class="text-muted flex flex-wrap items-center gap-2 text-sm">
-      <UBadge :style="{ backgroundColor: color }" class="text-white">{{
-        frequencyLabel
-      }}</UBadge>
+      <UBadge color="neutral" variant="subtle">
+        {{ frequencyLabel(s.habit) }}
+      </UBadge>
       <UBadge v-if="s.habit.type === 1" variant="subtle">
         {{ s.habit.target_type === 0 ? "At least" : "At most" }}
         {{ s.habit.target_value }} {{ s.habit.unit }}
       </UBadge>
-      <span v-if="s.habit.question" class="italic"
-        >“{{ s.habit.question }}”</span
-      >
+      <span v-if="s.habit.question">{{ s.habit.question }}</span>
     </div>
 
     <ChartsOverviewCard v-if="s.overview" :stats="s.overview" :color="color" />

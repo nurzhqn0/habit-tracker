@@ -4,6 +4,12 @@ export default defineAppConfig({
       primary: "emerald",
       neutral: "stone",
     },
+    avatar: {
+      variants: {
+        // Initials: text-muted on bg-elevated is under 4.5:1.
+        color: { neutral: { fallback: "text-toned" } },
+      },
+    },
     dashboardNavbar: {
       slots: {
         // Grow the header by the top inset so the app bg fills the notch /

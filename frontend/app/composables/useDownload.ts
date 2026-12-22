@@ -14,7 +14,7 @@ export function useDownload() {
       await apiFetch(path, { query: { ...query, to_telegram: "1" } });
       toast.add({
         title: "Sent to Telegram",
-        description: "The bot delivered your export — check the chat.",
+        description: "The bot delivered your export. Check the chat.",
         icon: "i-lucide-send",
         color: "success",
       });

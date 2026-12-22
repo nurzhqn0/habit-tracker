@@ -96,7 +96,7 @@ function memberMenu(member: RoomMember): DropdownMenuItem[][] {
       :class="store.isAdmin ? 'hover:bg-elevated/60 -mx-2 rounded-md px-2' : ''"
     >
       <div
-        class="flex flex-1 items-center gap-3"
+        class="flex min-w-0 flex-1 items-center gap-3"
         :class="store.isAdmin ? 'cursor-pointer' : ''"
         @click="store.isAdmin && openMember(member)"
       >
@@ -106,28 +106,14 @@ function memberMenu(member: RoomMember): DropdownMenuItem[][] {
           size="sm"
         />
         <div class="min-w-0">
-          <p class="text-default text-sm font-medium">
+          <p class="text-default truncate text-sm font-medium">
             {{ member.first_name }}
           </p>
-          <p class="text-muted text-xs">@{{ member.username ?? "—" }}</p>
+          <p v-if="member.username" class="text-muted text-xs">@{{ member.username }}</p>
         </div>
       </div>
-      <UBadge
-        v-if="member.role === 'owner'"
-        variant="subtle"
-        color="warning"
-        icon="i-lucide-crown"
-      >
-        Owner
-      </UBadge>
-      <UBadge
-        v-else-if="member.role === 'admin'"
-        variant="subtle"
-        color="info"
-        icon="i-lucide-shield"
-      >
-        Admin
-      </UBadge>
+      <UBadge v-if="member.role === 'owner'" color="neutral" variant="subtle">Owner</UBadge>
+      <UBadge v-else-if="member.role === 'admin'" color="neutral" variant="subtle">Admin</UBadge>
       <UButton
         v-if="member.user_id === auth.user?.id && member.role !== 'owner'"
         size="xs"

@@ -13,7 +13,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 03 | Off-server database backups (today only on-server snapshots) | idea | |
 | 04 | TLS certificate auto-renewal for every project on the shared nginx | done | [04-cert-renewal.md](04-cert-renewal.md) |
 | 05 | Reconcile `DEPLOY.md` with the real server layout and domain | idea | |
-| 06 | Logged-out `/app` still shows the toolbar and `New habit` button | idea | |
+| 06 | Logged-out `/app` still shows the toolbar and `New habit` button | done | |
 | 07 | `routers/avatars.py` reads `app.state.bot` directly; use `getattr` as `rooms.py` does | idea | |
 | 08 | Prettier: about 40 frontend files are unformatted, no format check in the gate | idea | |
 | 09 | Security notes from 2026-07-06: CSV formula injection, per-process replay guard, CSP `unsafe-inline`; access and refresh tokens in localStorage and JS-readable cookies | idea | |
@@ -41,6 +41,9 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 31 | `record_entry_activity` writes a room activity event for a linked habit without checking the user is still a room member | idea | |
 | 32 | Room admin member view (`/rooms/{r}/members/{m}/habits/{id}` and its `/stats/all`) returns the member's private personal habit when its id equals a room habit id in that room: `get_owned` runs before the room lookup | done | |
 | 33 | Choose what to share from a friend's page | done | [33-share-from-friend-page.md](33-share-from-friend-page.md) |
+| 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | idea | |
+| 35 | A skipped day (value 3) on a measurable habit shows as 0.003 in the grid | idea | |
+| 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 

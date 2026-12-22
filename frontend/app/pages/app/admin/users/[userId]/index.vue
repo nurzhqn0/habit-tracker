@@ -34,20 +34,9 @@ const {
 });
 
 const title = computed(() =>
-  detail.value ? `${detail.value.user.first_name} — habits` : "User habits",
+  detail.value ? `${detail.value.user.first_name}'s habits` : "User habits",
 );
 useHead({ title });
-
-function formatStreak(streak: number, habit: HabitOverviewItem["habit"]): string {
-  if (streak <= 0) return "";
-  if (habit.freq_den === 7) {
-    return `${streak} ${streak === 1 ? "week" : "weeks"}`;
-  }
-  if (habit.freq_den >= 30) {
-    return `${streak} ${streak === 1 ? "month" : "months"}`;
-  }
-  return `${streak} ${streak === 1 ? "day" : "days"}`;
-}
 
 onMounted(() =>
   load().catch(() => {
@@ -77,17 +66,10 @@ watch(period, () => {
           />
         </template>
         <template #title>
-          <span v-if="detail">{{ detail.user.first_name }} — habits</span>
+          <span v-if="detail">{{ detail.user.first_name }}'s habits</span>
           <USkeleton v-else class="h-5 w-36" />
         </template>
         <template #right>
-          <UAvatar
-            v-if="detail"
-            :src="detail.user.photo_url ?? undefined"
-            :alt="detail.user.first_name"
-            size="sm"
-          />
-          <USkeleton v-else class="size-7 rounded-full" />
           <USelect
             v-model="period"
             :items="periodItems"
@@ -124,8 +106,8 @@ watch(period, () => {
                   @{{ detail.user.username }}
                 </template>
                 <template v-else>no username</template>
-                · id {{ detail.user.telegram_id }}
               </p>
+              <p class="text-muted truncate text-sm">ID {{ detail.user.telegram_id }}</p>
             </div>
             <div class="text-muted text-right text-xs">
               <p>

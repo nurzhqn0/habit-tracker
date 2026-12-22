@@ -11,6 +11,11 @@ const { data, refresh } = useCached(
   () => getLeaderboard(store.roomId, period.value),
 );
 const rows = computed<LeaderboardRow[]>(() => data.value ?? []);
+const periodItems = [
+  { label: "Week", value: "week" },
+  { label: "Month", value: "month" },
+  { label: "All", value: "all" },
+];
 
 onMounted(refresh);
 watch(period, refresh);
@@ -21,9 +26,10 @@ watch(period, refresh);
     <div class="flex justify-end">
       <USelect
         v-model="period"
-        :items="['week', 'month', 'all']"
+        :items="periodItems"
         size="sm"
         class="w-28"
+        aria-label="Period"
       />
     </div>
     <UCard>
@@ -45,19 +51,15 @@ watch(period, refresh);
             size="sm"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-default truncate text-sm font-medium">
-              {{ row.first_name }}
-              <span
-                v-if="row.user_id === auth.user?.id"
-                class="text-muted text-xs"
-                >(you)</span
-              >
+            <p class="text-default flex flex-wrap items-baseline gap-x-1 text-sm font-medium">
+              <span class="truncate">{{ row.first_name }}</span>
+              <span v-if="row.user_id === auth.user?.id" class="text-muted text-xs">(you)</span>
             </p>
             <p class="text-muted text-xs">
-              {{ row.linked_habits }} linked habits
+              {{ row.linked_habits }} attached
             </p>
           </div>
-          <div class="flex items-center gap-4 text-sm tabular-nums">
+          <div class="flex items-center gap-2 text-sm tabular-nums sm:gap-4">
             <span class="text-muted flex items-center gap-1">
               <UIcon name="i-lucide-flame" class="text-warning size-4" />{{
                 row.streak

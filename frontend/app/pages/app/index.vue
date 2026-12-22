@@ -42,9 +42,17 @@ async function confirmDelete() {
   }
 }
 
+const loadFailed = ref(false);
+
 async function load() {
   const range = days.value;
-  await store.loadOverview(range[range.length - 1]!, range[0]!);
+  loadFailed.value = false;
+  try {
+    await store.loadOverview(range[range.length - 1]!, range[0]!);
+  } catch (error) {
+    loadFailed.value = true;
+    throw error;
+  }
 }
 
 async function fetchAppData() {
@@ -154,17 +162,6 @@ function rowMenu(item: HabitOverviewItem): DropdownMenuItem[][] {
 
 const dragEnabled = computed(() => store.sort === "manual");
 
-function formatStreak(streak: number, habit: Habit): string {
-  if (streak <= 0) return "";
-  if (habit.freq_den === 7) {
-    return `${streak} ${streak === 1 ? "week" : "weeks"}`;
-  }
-  if (habit.freq_den >= 30) {
-    return `${streak} ${streak === 1 ? "month" : "months"}`;
-  }
-  return `${streak} ${streak === 1 ? "day" : "days"}`;
-}
-
 async function onDragEnd() {
   await store.reorder(store.items.map((i) => i.habit.id)).catch(() => {
     toast.add({ title: "Could not reorder", color: "error" });
@@ -181,34 +178,36 @@ async function onDragEnd() {
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <USelect
-            v-model="period"
-            :items="periodItems"
-            size="sm"
-            class="w-24"
-            aria-label="Period"
-          />
-          <ExportMenu path="/export/report/xlsx" />
-          <UDropdownMenu :items="sortItems">
-            <UButton
-              icon="i-lucide-arrow-up-down"
-              color="neutral"
-              variant="ghost"
-              aria-label="Sort"
+          <template v-if="auth.isLoggedIn && (store.loading || store.items.length)">
+            <USelect
+              v-model="period"
+              :items="periodItems"
+              size="sm"
+              class="w-24"
+              aria-label="Period"
             />
-          </UDropdownMenu>
-          <UButton
-            icon="i-lucide-plus"
-            label="New habit"
-            class="hidden sm:inline-flex"
-            @click="openCreate"
-          />
-          <UButton
-            icon="i-lucide-plus"
-            aria-label="New habit"
-            class="sm:hidden"
-            @click="openCreate"
-          />
+            <ExportMenu path="/export/report/xlsx" />
+            <UDropdownMenu :items="sortItems">
+              <UButton
+                icon="i-lucide-arrow-up-down"
+                color="neutral"
+                variant="ghost"
+                aria-label="Sort"
+              />
+            </UDropdownMenu>
+            <UButton
+              icon="i-lucide-plus"
+              label="New habit"
+              class="hidden sm:inline-flex"
+              @click="openCreate"
+            />
+            <UButton
+              icon="i-lucide-plus"
+              aria-label="New habit"
+              class="sm:hidden"
+              @click="openCreate"
+            />
+          </template>
         </template>
       </UDashboardNavbar>
     </template>
@@ -234,6 +233,14 @@ async function onDragEnd() {
       </div>
 
       <div
+        v-else-if="loadFailed && store.items.length === 0"
+        class="flex flex-col items-center gap-4 py-20 text-center"
+      >
+        <p class="text-highlighted text-lg font-semibold">Could not load habits</p>
+        <UButton label="Try again" variant="subtle" @click="fetchAppData" />
+      </div>
+
+      <div
         v-else-if="store.items.length === 0"
         class="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center"
       >
@@ -244,7 +251,7 @@ async function onDragEnd() {
         </p>
         <UButton
           icon="i-lucide-plus"
-          label="Create habit"
+          label="New habit"
           @click="openCreate"
         />
       </div>

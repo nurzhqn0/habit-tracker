@@ -113,59 +113,28 @@ async function joinRoom() {
         <UIcon name="i-lucide-users" class="text-muted size-10" />
         <p class="text-highlighted text-lg font-semibold">No rooms yet</p>
         <p class="text-muted text-sm">
-          Rooms let you share habits with friends — everyone tracks their own
+          Rooms let you share habits with friends. Everyone tracks their own
           progress and competes on the leaderboard.
         </p>
-        <div class="flex gap-2">
-          <UButton
-            icon="i-lucide-plus"
-            label="Create room"
-            @click="
-              () => {
-                createOpen = true;
-              }
-            "
-          />
-          <UButton
-            icon="i-lucide-log-in"
-            label="Join with code"
-            variant="subtle"
-            @click="
-              () => {
-                joinOpen = true;
-              }
-            "
-          />
-        </div>
       </div>
 
-      <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NuxtLink
           v-for="room in rooms"
           :key="room.id"
           :to="`/app/rooms/${room.id}`"
           @click="view.viewedRoom = room"
         >
-          <UCard
-            class="hover:ring-primary h-28 overflow-hidden transition hover:ring-2 sm:h-32"
-          >
-            <div class="flex items-start gap-3">
-              <UIcon
-                name="i-lucide-users"
-                class="text-primary mt-1 size-5 shrink-0"
-              />
-              <div class="min-w-0">
-                <p class="text-highlighted truncate font-semibold">
-                  {{ room.name }}
-                </p>
-                <p
-                  v-if="room.description"
-                  class="text-muted mt-1 line-clamp-2 text-sm whitespace-pre-line"
-                >
-                  {{ room.description }}
-                </p>
-              </div>
-            </div>
+          <UCard class="hover:ring-primary h-full transition hover:ring-2">
+            <p class="text-highlighted truncate font-semibold">
+              {{ room.name }}
+            </p>
+            <p
+              v-if="room.description"
+              class="text-muted mt-1 line-clamp-2 text-sm whitespace-pre-line"
+            >
+              {{ room.description }}
+            </p>
           </UCard>
         </NuxtLink>
       </div>

@@ -41,16 +41,6 @@ const title = computed(() => habit.value?.name ?? cachedName ?? "Habit");
 
 useHead({ title });
 
-const frequencyLabel = computed(() => {
-  if (!habit.value) return "";
-  const { freq_num: num, freq_den: den } = habit.value;
-  if (num === 1 && den === 1) return "Every day";
-  if (num === 1 && den === 7) return "Every week";
-  if (den === 7) return `${num} times per week`;
-  if (num === 1 && (den === 30 || den === 31)) return "Every month";
-  return `${num} times per ${den} days`;
-});
-
 async function loadAll() {
   try {
     await refresh();
@@ -124,8 +114,6 @@ async function onDelete() {
   toast.add({ title: `Deleted "${habit.value?.name}"` });
   router.replace("/app");
 }
-
-const BUCKETS = ["day", "week", "month", "quarter", "year"];
 </script>
 
 <template>
@@ -182,9 +170,9 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
         class="mx-auto flex w-full max-w-4xl flex-col gap-4"
       >
         <div class="text-muted flex flex-wrap items-center gap-2 text-sm">
-          <UBadge :style="{ backgroundColor: color }" class="text-white">{{
-            frequencyLabel
-          }}</UBadge>
+          <UBadge color="neutral" variant="subtle">
+            {{ frequencyLabel(habit) }}
+          </UBadge>
           <UBadge v-if="habit.type === 1" variant="subtle">
             {{ habit.target_type === 0 ? "At least" : "At most" }}
             {{ habit.target_value }} {{ habit.unit }}
@@ -207,9 +195,7 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
           >
             Attached to room
           </UBadge>
-          <span v-if="habit.question" class="italic"
-            >“{{ habit.question }}”</span
-          >
+          <span v-if="habit.question">{{ habit.question }}</span>
         </div>
 
         <ChartsOverviewCard v-if="overview" :stats="overview" :color="color" />
@@ -381,7 +367,7 @@ const BUCKETS = ["day", "week", "month", "quarter", "year"];
               variant="ghost"
               @click="
                 () => {
-                  deleteOpen = true;
+                  deleteOpen = false;
                 }
               "
             />

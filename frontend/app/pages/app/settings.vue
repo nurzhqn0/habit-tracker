@@ -112,7 +112,7 @@ const botLink = computed(() => (botUsername ? `https://t.me/${botUsername}?start
                 @update:model-value="(v: any) => save({ first_weekday: v })"
               />
             </UFormField>
-            <UFormField label="Timezone" hint="used for reminders and daily rollover">
+            <UFormField label="Timezone" description="Sets reminder times and when a day ends.">
               <USelectMenu
                 :model-value="prefs.timezone"
                 :items="TIMEZONES"
@@ -123,13 +123,13 @@ const botLink = computed(() => (botUsername ? `https://t.me/${botUsername}?start
             <USwitch
               :model-value="prefs.skip_days_enabled"
               label="Skip days"
-              description="Toggle cycle includes a Skip state that preserves streaks and scores."
+              description="Tapping a day on a yes/no habit can also mark it as skipped. Skipped days keep your streak."
               @update:model-value="(v: boolean) => save({ skip_days_enabled: v })"
             />
             <USwitch
               :model-value="prefs.show_question_marks"
               label="Question marks"
-              description="Days without data show ? and can be explicitly marked as not done."
+              description="Show ? on days with no entry, to tell them apart from days marked not done."
               @update:model-value="(v: boolean) => save({ show_question_marks: v })"
             />
           </div>
@@ -145,7 +145,7 @@ const botLink = computed(() => (botUsername ? `https://t.me/${botUsername}?start
               <p class="text-sm text-muted">
                 {{
                   auth.user?.bot_linked
-                    ? "Connected — the bot can send you reminders and exports."
+                    ? "Connected. The bot can send you reminders and exports."
                     : "Open the bot and send /start to connect it."
                 }}
               </p>

@@ -41,7 +41,7 @@ async function rotate() {
     const code = await store.rotateInvite();
     link.value = joinLink(code);
     toast.add({
-      title: "Link rotated — older links no longer work",
+      title: "Link rotated. Older links no longer work",
       color: "success",
     });
   } catch {
@@ -75,12 +75,12 @@ const shareUrl = computed(() => {
   <UModal v-model:open="open" title="Invite friends">
     <template #body>
       <p class="text-muted mb-3 text-sm">
-        Share this link — anyone with it can join the room.
+        Share this link. Anyone with it can join the room.
       </p>
       <div class="flex gap-2">
         <UInput :model-value="link" readonly class="flex-1" />
         <UButton icon="i-lucide-copy" aria-label="Copy" @click="copyLink" />
-        <UTooltip text="Rotate the link — older links stop working">
+        <UTooltip text="Rotate the link. Older links stop working">
           <UButton
             icon="i-lucide-refresh-cw"
             color="neutral"
@@ -110,7 +110,7 @@ const shareUrl = computed(() => {
       <USeparator label="or" class="my-4" />
 
       <p class="text-muted mb-3 text-sm">
-        Invite by Telegram username — we'll message them if they use HabitFlow.
+        Invite by Telegram username. We'll message them if they've connected the HabitFlow bot.
       </p>
       <form class="flex gap-2" @submit.prevent="sendUsernameInvite">
         <UInput v-model="username" placeholder="@username" class="flex-1" />
@@ -154,7 +154,7 @@ const shareUrl = computed(() => {
         variant="subtle"
         icon="i-lucide-user-plus"
         :title="`@${result.username} isn't on HabitFlow yet.`"
-        description="Send them the invite link on Telegram — the room link doubles as an app invite."
+        description="Send them the invite link on Telegram. The room link also works as an app invite."
       >
         <template #actions>
           <UButton

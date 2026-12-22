@@ -163,7 +163,7 @@ async function remove() {
                 :to="`/app/friends/${friendId}/habits/${habit.id}`"
                 class="flex items-center gap-3 py-3"
               >
-                <ScoreRing :score="habit.score" :color="paletteColor(habit.color)" />
+                <HabitScoreRing :score="habit.score" :color="paletteColor(habit.color)" />
                 <div class="min-w-0 flex-1">
                   <p class="truncate font-medium text-highlighted">{{ habit.name }}</p>
                   <p v-if="habit.streak >= 1" class="flex items-center gap-0.5 text-xs text-muted">

@@ -9,7 +9,7 @@ const max = computed(() => Math.max(1, ...props.streaks.map((s) => s.length)));
 
 <template>
   <div v-if="streaks.length === 0" class="py-6 text-center text-sm text-muted">
-    No streaks yet — complete a day to start one.
+    No streaks yet. Complete a day to start one.
   </div>
   <div v-else class="flex flex-col gap-1.5">
     <div v-for="s in streaks" :key="s.end" class="flex items-center gap-2 text-xs">
