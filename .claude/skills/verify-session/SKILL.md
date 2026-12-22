@@ -27,8 +27,10 @@ It does if it changes any row of this table, or adds code that writes `hf_access
 | `TabKeepsTokensOnError`, `AnswerIsLost` | `doRefresh` catch, any other failure |
 | `PersonPressesLogout`, `BrowserLogsOut` | `logout` in `frontend/app/stores/auth.ts`, before and after the POST |
 | `ServerLooksUpLogout`, `ServerRevokesToken` | `logout` in `use_cases/auth.py`, `TokenRepo.revoke` |
+| the variable `stored` | `useAuthTokens` in `client.ts`. The model has one value because the cookie and localStorage are always set together and cleared together. If your change can leave one of them behind, that is a bug: split `stored` in two before you go on |
+| every server step | `/refresh`, `/logout` and the sign-in routes in `backend/app/api/routers/auth.py`, which only call the use cases |
 
-The lookup and the write are separate steps because another request can commit between them. `stored` is the refresh token in the cookie and localStorage, which all tabs share. A page rendered on the server refreshes the same way and counts as one more tab.
+The lookup and the write are separate steps because another request can commit between them. `stored` is the refresh token in the cookie and localStorage, which all tabs share. A page rendered on the server skips the shared `refreshing` promise and refreshes on its own, so it counts as one more tab.
 
 ## 2. Run it
 
@@ -48,7 +50,7 @@ It needs Java 11 or later and takes about 15 seconds. The first run downloads TL
 ## 3. Bring the model in line with your change
 
 1. Run the `git diff` command that each `CHANGED` line prints, and find the changed code in the table.
-2. If no row changed, go to 4.
+2. If the change touches no function named in the table, go to 4.
 3. Edit the matching step in `Session.tla` so it does what the new code does. One step is code that nothing else can interrupt: up to an `await` that leaves the function, or one database commit. A new `await` between two effects means two steps. `Grace = 2` stands for `grace_seconds=60`, so one tick is 30 seconds. Write the step from the code, not from the result you want.
 4. Run the check again. Exit 2 is now the best result you can get. Exit 1 goes to step 4 below.
 5. When the model matches the code, replace the hashes in `covered.txt` with `git hash-object <file>`, and set the sync commit below to the last commit on `main` that your change builds on. Do both only after you compared every changed row. The check then exits 0.
@@ -57,7 +59,7 @@ Never change a property to get a pass. Change one only when the promise itself c
 
 ## 4. Read a failure
 
-Start with `BROKEN` lines, and ignore `FIXED?` until they are gone. `BROKEN` prints the shortest list of steps that leads to the failure. Read it with the `/statechart` skill, which turns the path into plain words. If it cannot find TLC, give it the jar in `~/.cache/habitflow-tla/`. The TLC output that the check names shows the values after each step, such as which tab acted. Then check each step against the code in the table.
+Start with `BROKEN` lines, and ignore `FIXED?` until they are gone. `BROKEN` prints the shortest list of steps that leads to the failure. If the pstack plugin is installed, its `/statechart` skill turns the path into plain words. If it cannot find TLC, give it the jar in `~/.cache/habitflow-tla/`. The TLC output that the check names shows the values after each step, such as which tab acted. Then check each step against the code in the table.
 
 - A step that the code cannot take in that order is a modeling error. Fix the step.
 - If the code can take every step, it is a bug. Report the steps in the code's words. Do not commit the change.
@@ -66,26 +68,28 @@ To replay a path on the real app, start it with the `verify` skill and use Playw
 
 ## What holds today
 
-`holds-calm.cfg`, when no refresh is in flight during a logout and every refresh is answered within the grace window:
+`holds-calm.cfg`, when no refresh is in flight during a logout and every refresh is answered at once (no tick passes while one is in flight):
 
-- `StaysSignedIn`: two tabs that refresh at once, or a failed request, never sign you out.
+- `StaysSignedIn`: two tabs that refresh at once, or a failed request, never remove the stored token. What the page shows is another matter, see finding 6.
 - `StaysSignedOut`: after a logout the browser holds no token until someone signs in.
 - `OwnSession`: the stored token belongs to the sign-in that is active.
 
 `holds-always.cfg`, with overlapping requests, slow requests and lost answers:
 
-- `OldTokenDies`: an exchanged token stops working 60 seconds after its first exchange, however often it is used again.
+- `OldTokenDies`: an exchanged token stops working 60 seconds after its first exchange, however often it is used again. When two refreshes overlap, add the time between their two commits: the second one writes a deadline from the row it loaded earlier.
 - `LoggedOutTokenDies`: the token the browser held when logout was pressed never works again.
 
 ## What is broken today
 
-All five were replayed on the real code at the sync commit. Each has a `finding-*.cfg` that must keep failing until the code is fixed.
+All six were reproduced on the real code at the sync commit. Findings 1 to 5 each have a `finding-*.cfg` that must keep failing until the code is fixed. Finding 6 is outside the model.
 
 1. **A late refresh undoes a logout** (`StaysSignedOut`). A tab sends a refresh and the server rotates the token. The person logs out and the browser clears its tokens. The answer arrives and `doRefresh` stores the new token. After a reload the person is signed in again. It happens in one tab or across two.
 2. **The previous person comes back** (`OwnSession`). As in 1, but someone else signs in before the answer arrives. The browser switches to the first person's account.
 3. **A late refusal wipes a new sign-in** (`StaysSignedIn`). A refresh is on its way during a logout, so the server answers 403. Someone signs in, the 403 arrives, and `doRefresh` clears the new tokens.
 4. **An older token outlives the logout** (`LogoutEndsSession`). `logout` revokes only the token it is sent. The one before it still works for up to 60 seconds and buys a new 30 day token. When two tabs refresh at once, the token that lost the race works for 30 days after the logout.
 5. **A lost answer signs you out** (`StaysSignedIn`). The server rotates the token but the answer is lost. The tab keeps the old token, and a retry more than 60 seconds later gets a 403.
+
+6. **A failed refresh shows the signed-out page.** The access token has expired and `/auth/refresh` fails with a network error, 429 or 5xx. `doRefresh` keeps the tokens, but `apiFetch` throws the first 401 again, so `restore` in `auth.ts` sets the user to null and `ready` to true. The person looks signed out until they reload.
 
 Findings 1, 2 and 3 share one cause: `doRefresh` applies the answer without checking that the stored token is still the one it sent. In the model, adding that check to `TabStoresNewToken` and `TabDropsTokens` makes all three pass.
 
@@ -95,7 +99,7 @@ Findings 1, 2 and 3 share one cause: `doRefresh` applies the answer without chec
 
 ## Scope
 
-Bounds: 2 tabs, 2 sign-ins, 4 ticks of 30 seconds, and 5 tokens (4 in `holds-always`). Finding 5 uses 1 tab.
+Bounds: 2 tabs, 2 sign-ins, 4 ticks of 30 seconds, and 4 tokens (5 in `holds-calm`). Finding 5 uses 1 tab.
 
 Assumed: the lookup and commit of one refresh fall in the same tick. The logout request always reaches the server. A tab sees a token another tab stored at once.
 
@@ -103,6 +107,7 @@ Not covered:
 
 - A logout whose request fails. The browser forgets the token, and the server keeps it for up to 30 days.
 - Access tokens. One that was copied works until it expires, up to 15 minutes, also after a logout.
+- `restore` and what the page shows, as opposed to which token is stored.
 - The 30 day expiry, and a stolen token used within the grace window.
 - A Mini App login on top of an existing session, which leaves the older token working.
 - Checking Telegram's signatures.
@@ -112,4 +117,4 @@ Not covered:
 
 Sync commit: `061803c7f0998cf264b669a620cc3e1aee010f28`
 
-`covered.txt` holds the hash of each covered file as it was when the model was last confirmed. Hashes survive a squash merge, and the sync commit tells `/maintain-formal-verification-skill` where to start reading.
+`covered.txt` holds the hash of each covered file as it was when the model was last confirmed. Hashes survive a squash merge, and the sync commit tells the pstack plugin's `/maintain-formal-verification-skill` where to start reading.
