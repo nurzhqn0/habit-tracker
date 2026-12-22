@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { login } from "./login";
 
 test("a habit page loads its stats in one request, and a toggle refetches once", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+  await login(page);
 
   await page.getByRole("button", { name: "New habit" }).click();
   await page.getByPlaceholder("e.g. Meditate").fill("Bundle habit");

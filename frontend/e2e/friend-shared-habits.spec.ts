@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { login } from "./login";
 
 const BOB = { id: 9999, first_name: "Bob", username: "bob", photo_url: "", since: "2026-01-01T00:00:00" };
 
@@ -8,12 +9,6 @@ async function mockGet(page: Page, url: RegExp, json: unknown) {
   await page.route(url, (route) =>
     route.request().method() === "GET" ? route.fulfill({ json, headers: CORS }) : route.continue(),
   );
-}
-
-async function login(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
 }
 
 test("friend page colors the dots the server marks done, whatever the stored value", async ({ page }) => {

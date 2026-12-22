@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { login } from "./login";
 
 const API_DELAY_MS = 1500;
 const SHOWN_WITHIN_MS = 800;
@@ -23,9 +24,7 @@ async function expectCachedReturn(
 }
 
 test("revisiting a page shows its last data at once, with no spinner", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+  await login(page);
 
   await page.getByRole("button", { name: "New habit" }).click();
   await page.getByPlaceholder("e.g. Meditate").fill("Cache habit");
@@ -99,9 +98,7 @@ test("revisiting a page shows its last data at once, with no spinner", async ({ 
 });
 
 test("signing out in the app empties the cache", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.waitForURL("**/app");
+  await login(page);
   await expect(page.getByText("No habits yet").or(page.getByTestId("habit-row").first())).toBeVisible();
   await goTo(page, "Settings");
   await expect(page.getByText("Appearance & tracking")).toBeVisible();
