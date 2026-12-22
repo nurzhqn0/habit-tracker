@@ -77,18 +77,38 @@ export function statusOf(error: unknown): number | undefined {
 
 type Tokens = ReturnType<typeof useAuthTokens>;
 
+/** Refs created by a page stop following the cookie once it is left. Outside a
+ * component, as after an await, useCookie shares refs that live as long as the
+ * app, and calling it again picks up what another tab stored. */
+function latest(tokens: Tokens): Tokens {
+  return import.meta.server ? tokens : useAuthTokens();
+}
+
+function userIdOf(accessToken: string | null): string | null {
+  try {
+    const payload = accessToken!.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload)).sub;
+  } catch {
+    return null;
+  }
+}
+
 // Composables (useCookie/useRuntimeConfig) are only safe in the synchronous
 // part of a request on the server, so apiBase and token refs are captured at
-// apiFetch entry and passed down — never resolved after an await.
+// apiFetch entry and passed down, never resolved after an await there.
 async function doRefresh(apiBase: string, tokens: Tokens): Promise<boolean> {
-  if (!tokens.refresh.value) return false;
+  const sent = tokens.refresh.value;
+  if (!sent) return false;
 
   try {
     const response = await $fetch<TokenResponse>("/auth/refresh", {
       baseURL: apiBase,
       method: "POST",
-      body: { refresh_token: tokens.refresh.value },
+      body: { refresh_token: sent },
     });
+    // A logout, a new sign-in or another tab changed the tokens meanwhile: keep those.
+    const current = latest(tokens).refresh.value;
+    if (current !== sent) return !!current;
     tokens.access.value = response.access_token;
     tokens.refresh.value = response.refresh_token;
     return true;
@@ -97,6 +117,8 @@ async function doRefresh(apiBase: string, tokens: Tokens): Promise<boolean> {
     // (network, 5xx, 429) keep the tokens so a later request can retry.
     const status = statusOf(error);
     if (status === 401 || status === 403) {
+      const current = latest(tokens).refresh.value;
+      if (current !== sent) return !!current;
       tokens.access.value = null;
       tokens.refresh.value = null;
     }
@@ -122,7 +144,8 @@ export async function apiFetch<T>(
   options: Parameters<typeof $fetch>[1] = {},
 ): Promise<T> {
   const apiBase = apiBaseURL();
-  const tokens = useAuthTokens();
+  let tokens = useAuthTokens();
+  const userId = userIdOf(tokens.access.value);
 
   const doFetch = () =>
     $fetch<T>(path, {
@@ -137,9 +160,11 @@ export async function apiFetch<T>(
   try {
     return (await doFetch()) as T;
   } catch (error: unknown) {
-    if (statusOf(error) === 401 && (await tryRefresh(apiBase, tokens))) {
-      return (await doFetch()) as T;
-    }
-    throw error;
+    if (statusOf(error) !== 401) throw error;
+    if (!(await tryRefresh(apiBase, latest(tokens)))) throw error;
+    tokens = latest(tokens);
+    // Someone else signed in meanwhile: this request must not land in their account.
+    if (userId && userIdOf(tokens.access.value) !== userId) throw error;
+    return (await doFetch()) as T;
   }
 }

@@ -44,10 +44,11 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | idea | |
 | 35 | A skipped day (value 3) on a measurable habit shows as 0.003 in the grid | idea | |
 | 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | idea | |
-| 37 | A token refresh that answers after a logout signs the person back in, can switch the browser to the previous person, or wipes a new sign-in: `doRefresh` never checks that the stored token is still the one it sent. Findings 1 to 3 in `.claude/skills/verify-session` | idea | |
+| 37 | A token refresh from an open tab that answers after a logout signs the person back in, switches the browser to the previous person, or wipes a new sign-in; one that answers after its page was left is lost, which signs the person out later | done | |
 | 38 | Logout revokes only the token it is sent, so an older one of the same sign-in still works for 60 seconds, or 30 days after two tabs refresh at once. Finding 4 there | idea | |
 | 39 | A lost refresh answer signs the user out when the retry comes more than 60 seconds later. Finding 5 there | idea | |
 | 40 | An expired access token plus a failed refresh (network, 429, 5xx) shows the signed-out page although the tokens are kept: `apiFetch` rethrows the first 401 and `restore` treats it as final. Finding 6 there | idea | |
+| 41 | The three logout races of stage 37 remain for a page that the server is rendering: refresh only in the browser. No screen calls `logout()` today, but two of the races do not need it: a Mini App sign-in over an existing session can bring the previous person back, and a page load with a dead token can wipe a new sign-in. Findings 1 to 3 in `.claude/skills/verify-session` | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
