@@ -76,7 +76,7 @@ async function leaveRoom() {
           <BackButton to="/app/rooms" />
         </template>
         <template #title>
-          <span v-if="store.room" class="truncate">{{ store.room.name }}</span>
+          <span v-if="store.room">{{ store.room.name }}</span>
           <USkeleton v-else class="h-5 w-32" />
         </template>
         <template #right>
@@ -90,6 +90,7 @@ async function leaveRoom() {
             label="Invite"
             aria-label="Invite"
             variant="subtle"
+            class="max-sm:px-1.5"
             :ui="{ label: 'hidden sm:inline' }"
             @click="
               () => {
@@ -154,6 +155,8 @@ async function leaveRoom() {
         :ui="{
           list: 'overflow-x-auto overflow-y-hidden no-scrollbar',
           trigger: 'flex-none',
+          // The default -bottom-px is outside the box that overflow-y-hidden clips to.
+          indicator: 'bottom-0',
         }"
       >
         <template #habits>

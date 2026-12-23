@@ -79,13 +79,15 @@ const botLink = computed(() => (botUsername ? `https://t.me/${botUsername}?start
 
     <template #body>
       <div v-if="prefs" class="mx-auto flex w-full max-w-2xl flex-col gap-6">
-        <UCard v-if="isAdmin" class="lg:hidden">
-          <NuxtLink to="/app/admin" class="flex items-center gap-3">
-            <UIcon name="i-lucide-shield" class="size-5 text-primary" />
-            <span class="flex-1 font-semibold text-highlighted">Admin panel</span>
-            <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" />
-          </NuxtLink>
-        </UCard>
+        <NuxtLink v-if="isAdmin" to="/app/admin" class="lg:hidden">
+          <UCard class="hover:ring-primary transition hover:ring-2">
+            <div class="flex items-center gap-3">
+              <UIcon name="i-lucide-shield" class="size-5 text-primary" />
+              <span class="flex-1 font-semibold text-highlighted">Admin panel</span>
+              <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" />
+            </div>
+          </UCard>
+        </NuxtLink>
 
         <UCard>
           <template #header>

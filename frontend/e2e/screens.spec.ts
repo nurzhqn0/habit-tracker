@@ -234,10 +234,10 @@ const SCREENS: Screen[] = [
   { name: "member habit", path: () => `${room()}/members/${seed.me}/habits/${seed.roomHabit}`, ready: stats },
   { name: "profile", path: () => "/app/profile", ready: (p) => p.getByTestId("friend-row") },
   {
-    name: "rotate invite link dialog",
+    name: "reset invite link dialog",
     path: () => "/app/profile",
-    open: (p) => p.getByRole("button", { name: "Rotate invite link" }).click(),
-    ready: (p) => p.getByRole("dialog").getByRole("button", { name: "Rotate", exact: true }),
+    open: (p) => p.getByRole("button", { name: "Reset invite link" }).click(),
+    ready: (p) => p.getByRole("dialog").getByRole("button", { name: "Reset link", exact: true }),
   },
   {
     name: "friend invite",

@@ -182,19 +182,10 @@ async function onDragEnd() {
             <USelect
               v-model="period"
               :items="periodItems"
-              size="sm"
               class="w-24"
               aria-label="Period"
             />
             <ExportMenu path="/export/report/xlsx" />
-            <UDropdownMenu :items="sortItems">
-              <UButton
-                icon="i-lucide-arrow-up-down"
-                color="neutral"
-                variant="ghost"
-                aria-label="Sort"
-              />
-            </UDropdownMenu>
             <UButton
               icon="i-lucide-plus"
               label="New habit"
@@ -266,8 +257,16 @@ async function onDragEnd() {
           <div
             class="border-default flex h-12 items-center border-b px-2 pb-2 sm:px-3"
           >
-            <div class="w-6 shrink-0" />
             <div class="flex-1" />
+            <UDropdownMenu :items="sortItems">
+              <UButton
+                icon="i-lucide-arrow-up-down"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                aria-label="Sort"
+              />
+            </UDropdownMenu>
           </div>
 
           <!-- Draggable Habits -->
