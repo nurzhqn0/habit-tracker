@@ -1,5 +1,54 @@
 {
   "skills": {
+    "accessibility-audit": {
+      "commit": "869cd77c2ae081866aa3b02c17b2f5a2e335080d",
+      "computedHash": "9664edf4d5c7b9ac7e416d1e198bebefb7565cbb0e3869d6c10df6d610fd026a",
+      "skillPath": "plugins/accesslint/skills/accessibility-audit/SKILL.md",
+      "source": "AccessLint/skills",
+      "sourceType": "github"
+    },
+    "accessibility-diff": {
+      "commit": "869cd77c2ae081866aa3b02c17b2f5a2e335080d",
+      "computedHash": "ff2cc6767f7f9288018f2b4a5f6dbc374f571f00c2a10fbe1c291a0738a02917",
+      "skillPath": "plugins/accesslint/skills/accessibility-diff/SKILL.md",
+      "source": "AccessLint/skills",
+      "sourceType": "github"
+    },
+    "accessibility-fix": {
+      "commit": "869cd77c2ae081866aa3b02c17b2f5a2e335080d",
+      "computedHash": "4b3435a1e6eaf7a4e6b7497d45831e0d4c338591bd980bfa48cc1597b522fa39",
+      "skillPath": "plugins/accesslint/skills/accessibility-fix/SKILL.md",
+      "source": "AccessLint/skills",
+      "sourceType": "github"
+    },
+    "accessibility-inspect": {
+      "commit": "869cd77c2ae081866aa3b02c17b2f5a2e335080d",
+      "computedHash": "c63f0b5e064c81de58eedc01ddac05456212f7d3e2658409f81bb4d949734f98",
+      "skillPath": "plugins/accesslint/skills/accessibility-inspect/SKILL.md",
+      "source": "AccessLint/skills",
+      "sourceType": "github"
+    },
+    "accessibility-scan": {
+      "commit": "869cd77c2ae081866aa3b02c17b2f5a2e335080d",
+      "computedHash": "f548cbfd3a0032758cc30605d4ba1485d0ee41ea4d98374c35311ed702409bde",
+      "skillPath": "plugins/accesslint/skills/accessibility-scan/SKILL.md",
+      "source": "AccessLint/skills",
+      "sourceType": "github"
+    },
+    "bencium-controlled-ux-designer": {
+      "commit": "00261c116a1daa02c7ade19d9ad2a6820a75913a",
+      "computedHash": "0f318e549610ecb6838899df6301310c5668ca04ec0edc65d3af992126ec295c",
+      "skillPath": "bencium-controlled-ux-designer/skills/bencium-controlled-ux-designer/SKILL.md",
+      "source": "bencium/bencium-marketplace",
+      "sourceType": "github"
+    },
+    "bencium-innovative-ux-designer": {
+      "commit": "00261c116a1daa02c7ade19d9ad2a6820a75913a",
+      "computedHash": "4aecbbaf70f6f5f12e9141c640aa49d2dd1e92d477967093e6eaff471e214118",
+      "skillPath": "bencium-innovative-ux-designer/skills/bencium-innovative-ux-designer/SKILL.md",
+      "source": "bencium/bencium-marketplace",
+      "sourceType": "github"
+    },
     "brandkit": {
       "computedHash": "c89a5763a53a705a6fb3a3af83796b10d2aa05faf7b8b8fe1db0589c454ba80e",
       "skillPath": "skills/brandkit/SKILL.md",
@@ -79,6 +128,13 @@
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github"
     },
+    "impeccable": {
+      "commit": "d2467a4db581015a38ace64c73ed188ce4e1fd00",
+      "computedHash": "ac25b83e833ee452f5113d953c4f76a98727ab562df1456204f0ee44ddf75e23",
+      "skillPath": ".claude/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
     "information-architecture": {
       "commit": "c259656c76d9758d7ead46b0d2f125cbe84f8665",
       "computedHash": "a4226c09c007986fdb7b764ad383fc282e490277be9f0188f8e4b2cc94805e99",
@@ -102,6 +158,34 @@
       "computedHash": "a462c359ad5d5d2d96d18f9c1d2abefdf08318a1ec78f7852660d51ae098be4f",
       "skillPath": "skills/redesign-skill/SKILL.md",
       "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "fc9f71c4cba38faa3ff640c86885d55604f3d0f933d3ddb780e1383b6cd1c5dc",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "760bfc265820590234a26a3df677cfde98e7da77d2b745202ced2cd9056fd837",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-native-skills": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "1e1f59fe8d0017823d82e67b77769f9ad098515901e0d5fe196b0c5ec6a18c38",
+      "skillPath": "skills/react-native-skills/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     }
   },

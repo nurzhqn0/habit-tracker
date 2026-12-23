@@ -30,6 +30,8 @@ End-to-end driving and screenshots: the `verify` skill in `.claude/skills/verify
 
 Design work: `/design-flow` walks brief, structure, tokens, tasks and build, `/design-review` checks the result. Output goes to `.design/<slug>/`, starting from `.design/habitflow/DESIGN_BRIEF.md`. The theme, Nuxt UI, the system fonts (CSP) and this file win over what those skills suggest. For screens that exist, skip the structure and token steps. Take review screenshots with the `verify` skill, not a Playwright MCP.
 
+UI and UX bug reports go through the `design-panel` skill: one capture, then read-only reviewers from `.claude/agents/design-*.md` plus a Gemini seat. The `impeccable`, `bencium-*`, `accessibility-*` and `web-design-guidelines` skills are its reference material, and the same precedence holds. The `vercel-*` skills are for React and do not apply here.
+
 Secrets live in `.env`, `frontend/.env` and the server's `.env`. All are git-ignored. Never print or commit them.
 
 ## When to ask

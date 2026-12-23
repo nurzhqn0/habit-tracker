@@ -49,12 +49,15 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 39 | A lost refresh answer signs the user out when the retry comes more than 60 seconds later. Finding 5 there | idea | |
 | 40 | An expired access token plus a failed refresh (network, 429, 5xx) shows the signed-out page although the tokens are kept: `apiFetch` rethrows the first 401 and `restore` treats it as final. Finding 6 there | idea | |
 | 41 | The three logout races of stage 37 remain for a page that the server is rendering: refresh only in the browser. No screen calls `logout()` today, but two of the races do not need it: a Mini App sign-in over an existing session can bring the previous person back, and a page load with a dead token can wipe a new sign-in. Findings 1 to 3 in `.claude/skills/verify-session` | idea | |
-| 42 | Phone habit grid shows two and a half days, names take 224 of 343px. The owner chooses: more days or longer names. Could 1 in `.design/habitflow/DESIGN_REVIEW.md` | idea | |
+| 42 | Phone habit grid shows two and a half days at 375px, names take 224 of 343px. At 390px it shows exactly three, so nothing hints that "Week" has four more. The owner chooses: more days or longer names. Could 1 in `.design/habitflow/DESIGN_REVIEW.md` | idea | |
 | 43 | Touch targets below 44px: most buttons are 32px, room row menus and weekday toggles 24px, and the toast's Close button is 20px, below the 24px of WCAG AA. Could 2 there | idea | |
 | 44 | Pinch zoom is off (`maximum-scale=1` in `nuxt.config.ts`, a deploy that waits for approval). Could 3 there | idea | |
 | 45 | Frequency chart starts on Sunday whatever the first-day setting says. Could 4 there | idea | |
 | 46 | Toasts cover the bottom bar on phones, and the habit figures leave one alone on a third row. Could 5 and 6 there | idea | |
 | 47 | Readability left over from the screen audit: solid buttons fall to 3.5 to 4.2:1 while hovered in light mode (Nuxt UI's default), brown and dark grey checkmarks are faint in dark mode, and the audit does not open the delete, room settings and link dialogs, menus or toasts | idea | |
+| 48 | Delete room is a permanent red icon 6px from Room settings in the room header. The owner chooses: keep it, or move it into Room settings. `.design/telegram-header/DESIGN_REVIEW.md` | idea | |
+| 49 | The cross of a day with no entry is 1.39:1 in light mode and differs from "not done" (2.5:1) only in faintness. The owner chooses: darker crosses as in uHabits, or the "-" that number cells use. Same review | idea | |
+| 50 | A switch that is off is 1.21:1 against its card in light mode and 1.76:1 in dark, under the 3:1 of WCAG 1.4.11. Nuxt UI's default. Same review | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
