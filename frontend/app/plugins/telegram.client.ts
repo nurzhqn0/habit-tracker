@@ -49,10 +49,14 @@ export default defineNuxtPlugin(async () => {
     }
   } catch {}
 
-  const { isMiniApp } = useTelegram();
-  isMiniApp.value = true;
-
+  // The SDK defines window.Telegram.WebApp in any browser; only initData means Telegram.
   if (!wa.initData) return; // Opened outside Telegram bot context — nothing native to auth.
+
+  // Set after hydration: the server renders with false, and the first client render has to match it.
+  const { isMiniApp } = useTelegram();
+  useNuxtApp().hooks.hookOnce("app:suspense:resolve", () => {
+    isMiniApp.value = true;
+  });
 
   // Paint Telegram's native chrome to match the app's resolved theme. The
   // theme itself follows the user's saved preference (applied by the dashboard

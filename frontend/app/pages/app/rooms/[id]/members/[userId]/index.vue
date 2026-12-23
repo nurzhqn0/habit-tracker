@@ -87,13 +87,7 @@ watch(period, () => {
     <template #header>
       <UDashboardNavbar :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            :to="`/app/rooms/${roomId}`"
-            aria-label="Back"
-          />
+          <BackButton :to="`/app/rooms/${roomId}`" />
         </template>
         <template #title>
           <span v-if="member">{{ member.first_name }}'s habits</span>
