@@ -114,7 +114,8 @@ export default defineNuxtPlugin(async () => {
     else wa.BackButton.hide();
   };
   syncBackButton(useRoute().path);
-  router.afterEach((to, from) => {
+  router.afterEach((to, from, failure) => {
+    if (failure) return; // Cancelled, so the page on screen stays.
     if (to.path !== from.path) parentPath.value = null;
     syncBackButton(to.path);
   });

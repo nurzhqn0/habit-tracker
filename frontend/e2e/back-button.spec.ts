@@ -9,7 +9,14 @@ const launch = (version: string, startParam = "") =>
 type TgWindow = {
   tgEvents: [string, { is_visible?: boolean }][];
   Telegram: { WebView: { receiveEvent: (type: string) => void } };
-  useNuxtApp: () => { isHydrating?: boolean; $router: { push: (path: string) => unknown } };
+  useNuxtApp: () => {
+    isHydrating?: boolean;
+    $router: {
+      push: (path: string) => unknown;
+      beforeEach: (guard: (to: { path: string }) => unknown) => void;
+      afterEach: (hook: (to: { path: string }) => void) => void;
+    };
+  };
 };
 
 const hydrated = (page: Page) =>
@@ -115,6 +122,49 @@ test("in Telegram the main pages have no Back button", async ({ page }) => {
     await page.locator("a:visible", { hasText: new RegExp(`^${name}$`) }).first().click();
     await expect.poll(() => nativeBackShown(page), name).toBe(false);
   }
+});
+
+test("in Telegram a page that finishes loading after the user went elsewhere leaves Back alone", async ({ page }) => {
+  await openInTelegram(page);
+  await page.route("**/api/v1/**", () => {});
+  await page.evaluate(() => {
+    const w = window as unknown as TgWindow & { finishLoading: () => void; navigations: string[] };
+    const router = w.useNuxtApp().$router;
+    w.navigations = [];
+    router.afterEach((to) => w.navigations.push(to.path));
+    return new Promise<void>((settingsIsLoading) => {
+      router.beforeEach((to) => {
+        if (to.path !== "/app/settings") return;
+        settingsIsLoading();
+        return new Promise<void>((resolve) => (w.finishLoading = resolve));
+      });
+      router.push("/app/settings");
+    });
+  });
+  await page.evaluate(() => void (window as unknown as TgWindow).useNuxtApp().$router.push("/app/rooms/1"));
+  await expect(page.locator("#dashboard-panel-room-detail")).toBeVisible();
+
+  await page.evaluate(() => (window as unknown as { finishLoading: () => void }).finishLoading());
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { navigations: string[] }).navigations))
+    .toEqual(["/app/rooms/1", "/app/settings"]);
+
+  expect(await nativeBackShown(page)).toBe(true);
+  await pressNativeBack(page);
+  await expect(page).toHaveURL(/\/app\/rooms$/);
+});
+
+test("in Telegram Back from a page without a parent does not use the parent of the page before", async ({ page }) => {
+  await openInTelegram(page);
+  await page.route("**/api/v1/**", () => {});
+  const open = (path: string) =>
+    page.evaluate((to) => void (window as unknown as TgWindow).useNuxtApp().$router.push(to), path);
+  await open("/app/friends/1");
+  await expect(page.locator("#dashboard-panel-friend")).toBeVisible();
+  await open("/app/rooms/join/code");
+  await expect(page).toHaveURL(/\/join\/code$/);
+  await pressNativeBack(page);
+  await expect(page).toHaveURL(/\/app$/);
 });
 
 test("in Telegram Back leads out of a room opened directly or by an invite link", async ({ page }) => {
