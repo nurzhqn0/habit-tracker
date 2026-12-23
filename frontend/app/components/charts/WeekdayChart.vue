@@ -23,7 +23,7 @@ function display(value: number): number {
           :style="{ width: `${(w.value / max) * 100}%`, backgroundColor: color }"
         />
       </div>
-      <span class="w-10 text-right text-xs tabular-nums text-muted">{{ display(w.value) }}</span>
+      <span class="w-14 text-right text-xs tabular-nums text-muted">{{ display(w.value) }}</span>
     </div>
   </div>
 </template>

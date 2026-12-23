@@ -24,8 +24,14 @@ export default defineAppConfig({
     input: { slots: { base: "placeholder:text-muted" } },
     inputNumber: { slots: { base: "placeholder:text-muted" } },
     textarea: { slots: { base: "placeholder:text-muted" } },
+    switch: {
+      // The default shadow-lg spills under the track as a grey smudge.
+      slots: { thumb: "shadow-sm" },
+    },
     dashboardNavbar: {
       slots: {
+        // A flex box draws no ellipsis for its loose text.
+        title: "block",
         // Grow the header by the top inset so the app bg fills the notch /
         // Telegram fullscreen controls and the title row sits clear below them.
         root: "h-auto min-h-(--ui-header-height) pt-[var(--app-inset-top)]",

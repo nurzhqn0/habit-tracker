@@ -152,11 +152,11 @@ async function rotate() {
     invite.value = rotated;
     rotateOpen.value = false;
     toast.add({
-      title: "New link ready. Older links no longer work",
+      title: "Link reset. Older links no longer work",
       color: "success",
     });
   } catch {
-    toast.add({ title: "Could not rotate the link", color: "error" });
+    toast.add({ title: "Could not reset the link", color: "error" });
   } finally {
     rotateBusy.value = false;
   }
@@ -203,12 +203,12 @@ async function rotate() {
               :disabled="!invite"
               @click="shareInvite"
             />
-            <UTooltip text="New link. Older links stop working">
+            <UTooltip text="Reset link. Older links stop working">
               <UButton
-                icon="i-lucide-refresh-cw"
+                icon="i-lucide-link-2-off"
                 color="neutral"
                 variant="subtle"
-                aria-label="Rotate invite link"
+                aria-label="Reset invite link"
                 :disabled="!invite"
                 @click="rotateOpen = true"
               />
@@ -346,11 +346,11 @@ async function rotate() {
 
       <ConfirmModal
         v-model:open="rotateOpen"
-        title="Rotate invite link?"
+        title="Reset invite link?"
         description="Your current link stops working. Friends you already have stay."
-        confirm-label="Rotate"
+        confirm-label="Reset link"
         confirm-color="warning"
-        confirm-icon="i-lucide-refresh-cw"
+        confirm-icon="i-lucide-link-2-off"
         @confirm="rotate"
       />
     </template>

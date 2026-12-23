@@ -41,11 +41,11 @@ async function rotate() {
     const code = await store.rotateInvite();
     link.value = joinLink(code);
     toast.add({
-      title: "Link rotated. Older links no longer work",
+      title: "Link reset. Older links no longer work",
       color: "success",
     });
   } catch {
-    toast.add({ title: "Could not rotate link", color: "error" });
+    toast.add({ title: "Could not reset link", color: "error" });
   } finally {
     rotateBusy.value = false;
   }
@@ -80,12 +80,12 @@ const shareUrl = computed(() => {
       <div class="flex gap-2">
         <UInput :model-value="link" readonly class="flex-1" aria-label="Invite link" />
         <UButton icon="i-lucide-copy" aria-label="Copy" @click="copyLink" />
-        <UTooltip text="Rotate the link. Older links stop working">
+        <UTooltip text="Reset link. Older links stop working">
           <UButton
-            icon="i-lucide-refresh-cw"
+            icon="i-lucide-link-2-off"
             color="neutral"
             variant="subtle"
-            aria-label="Rotate link"
+            aria-label="Reset link"
             :loading="rotateBusy"
             @click="rotate"
           />

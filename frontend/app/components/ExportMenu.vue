@@ -32,6 +32,7 @@ function runRange() {
       variant="ghost"
       :loading="sending"
       aria-label="Export"
+      class="max-sm:px-1.5"
       :ui="{ label: 'hidden sm:inline' }"
     />
     <template #content>
