@@ -28,8 +28,22 @@ export default defineAppConfig({
       slots: {
         // Grow the header by the top inset so the app bg fills the notch /
         // Telegram fullscreen controls and the title row sits clear below them.
-        root: "h-auto min-h-(--ui-header-height) pt-[var(--app-inset-top)]",
+        root: "h-auto min-h-[calc(var(--ui-header-height)+var(--app-inset-top))] pt-[var(--app-inset-top)]",
       },
+    },
+    modal: {
+      compoundVariants: [
+        {
+          // Center between the top and bottom insets, so a tall dialog keeps its Close
+          // button out from under Telegram's fullscreen controls.
+          scrollable: false,
+          fullscreen: false,
+          class: {
+            content:
+              "top-[calc(50%+(var(--dialog-inset-top)-var(--dialog-inset-bottom))/2)] max-h-[calc(100dvh-2rem-var(--dialog-inset-top)-var(--dialog-inset-bottom))] sm:max-h-[calc(100dvh-4rem-var(--dialog-inset-top)-var(--dialog-inset-bottom))]",
+          },
+        },
+      ],
     },
     dashboardPanel: {
       slots: {

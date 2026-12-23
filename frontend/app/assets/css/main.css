@@ -18,6 +18,17 @@
   --app-inset-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
   --app-inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --app-inset-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+  --dialog-inset-top: var(--app-inset-top);
+  --dialog-inset-bottom: var(--app-inset-bottom);
+}
+
+/* An open keyboard can leave less height than the insets and the dialog's own header
+   and footer need, so a dialog uses the whole screen there. */
+@media (max-height: 359px) {
+  :root {
+    --dialog-inset-top: 0px;
+    --dialog-inset-bottom: 0px;
+  }
 }
 
 /* Light mode accents are darker than the defaults so button text reaches 4.5:1.

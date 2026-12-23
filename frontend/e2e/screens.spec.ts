@@ -515,6 +515,86 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+/** The insets an iPhone reports in Telegram fullscreen, 93px at the top. */
+function setTelegramInsets(page: Page) {
+  return page.evaluate(() => {
+    const { style } = document.documentElement;
+    style.setProperty("--tg-safe-area-inset-top", "47px");
+    style.setProperty("--tg-content-safe-area-inset-top", "46px");
+    style.setProperty("--tg-safe-area-inset-bottom", "34px");
+  });
+}
+
+const HEADERS = [
+  { path: "/app", title: "Habits", button: "New habit" },
+  { path: "/app/rooms", title: "Rooms", button: "New room" },
+  { path: "/app/settings", title: "Settings" },
+  { path: "/app/profile", title: "Profile" },
+];
+
+test("headers stay equally tall and keep their buttons off the line under Telegram's controls", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await login(page);
+  const heights: Record<string, number> = {};
+  for (const { path, title, button } of HEADERS) {
+    await page.goto(path);
+    await settle(page);
+    const header = page.locator('[data-slot="root"]:has(> [data-slot="left"] > h1)').filter({ hasText: title });
+    if (button) await expect(header.getByRole("button", { name: button })).toBeVisible();
+    expect.soft((await header.boundingBox())!.height, `${title} header without an inset`).toBe(64);
+
+    await setTelegramInsets(page);
+    const { height, tops, gaps } = await header.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const buttons = [...el.querySelectorAll("button")].filter((b) => b.checkVisibility());
+      return {
+        height: box.height,
+        tops: buttons.map((b) => b.getBoundingClientRect().top),
+        gaps: buttons.map((b) => box.bottom - b.getBoundingClientRect().bottom),
+      };
+    });
+    if (button) {
+      expect(gaps.length, `${title} header buttons`).toBeGreaterThan(0);
+      expect.soft(Math.min(...tops), `${title} top of the header buttons`).toBeGreaterThanOrEqual(93);
+      expect.soft(Math.min(...gaps), `${title} space under the header buttons`).toBeGreaterThanOrEqual(8);
+    }
+    heights[title] = height;
+  }
+  expect(new Set(Object.values(heights)).size, JSON.stringify(heights)).toBe(1);
+});
+
+async function openMeasurableHabitDialog(page: Page, viewport: { width: number; height: number }) {
+  await page.setViewportSize(viewport);
+  await login(page);
+  await settle(page);
+  await setTelegramInsets(page);
+  await page.getByRole("button", { name: "New habit" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Measurable" }).click();
+  await expect(dialog.getByPlaceholder("pages")).toBeAttached();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  return dialog;
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`a tall dialog stays between Telegram's insets at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    const dialog = await openMeasurableHabitDialog(page, viewport);
+    expect.soft((await dialog.boundingBox())!.y, "top of the dialog").toBeGreaterThanOrEqual(93);
+    const footer = (await dialog.locator('[data-slot="footer"]').boundingBox())!;
+    expect.soft(footer.y + footer.height, "bottom of the footer").toBeLessThanOrEqual(viewport.height - 34);
+  });
+}
+
+test("a dialog keeps its fields and buttons in view when the keyboard leaves little height", async ({ page }) => {
+  const dialog = await openMeasurableHabitDialog(page, { width: 360, height: 300 });
+  await expect.soft(dialog.getByRole("button", { name: "Create" })).toBeInViewport({ ratio: 1 });
+  const fieldArea = await dialog.locator('[data-slot="body"]').evaluate((el) => {
+    const { paddingTop, paddingBottom } = getComputedStyle(el);
+    return el.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+  });
+  expect.soft(fieldArea, "height left for the fields").toBeGreaterThanOrEqual(40);
+});
+
 test("a failed habits load offers a retry, not the empty state", async ({ page }) => {
   await login(page);
   await page.route(/\/habits\/overview/, (route) => route.fulfill({ status: 500, headers: CORS, json: {} }));
