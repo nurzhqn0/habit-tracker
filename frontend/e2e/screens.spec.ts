@@ -515,6 +515,65 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+/** The insets an iPhone reports in Telegram fullscreen. */
+function setTelegramInsets(page: Page) {
+  return page.evaluate(() => {
+    const { style } = document.documentElement;
+    style.setProperty("--tg-safe-area-inset-top", "47px");
+    style.setProperty("--tg-content-safe-area-inset-top", "46px");
+    style.setProperty("--tg-safe-area-inset-bottom", "34px");
+  });
+}
+
+const HEADERS = [
+  { path: "/app", title: "Habits", button: "New habit" },
+  { path: "/app/rooms", title: "Rooms", button: "New room" },
+  { path: "/app/settings", title: "Settings" },
+  { path: "/app/profile", title: "Profile" },
+];
+
+test("headers stay equally tall and keep their buttons off the line under Telegram's controls", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await login(page);
+  const heights: Record<string, number> = {};
+  for (const { path, title, button } of HEADERS) {
+    await page.goto(path);
+    await settle(page);
+    const header = page.locator('[data-slot="root"]:has(> [data-slot="left"] > h1)').filter({ hasText: title });
+    if (button) await expect(header.getByRole("button", { name: button })).toBeVisible();
+    expect.soft((await header.boundingBox())!.height, `${title} header without an inset`).toBe(64);
+
+    await setTelegramInsets(page);
+    const { height, gaps } = await header.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const buttons = [...el.querySelectorAll("button")].filter((b) => b.checkVisibility());
+      return { height: box.height, gaps: buttons.map((b) => box.bottom - b.getBoundingClientRect().bottom) };
+    });
+    if (button) {
+      expect(gaps.length, `${title} header buttons`).toBeGreaterThan(0);
+      expect.soft(Math.min(...gaps), `${title} space under the header buttons`).toBeGreaterThanOrEqual(8);
+    }
+    heights[title] = height;
+  }
+  expect(new Set(Object.values(heights)).size, JSON.stringify(heights)).toBe(1);
+});
+
+test("a tall dialog stays between Telegram's controls and the bottom inset", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await settle(page);
+  await setTelegramInsets(page);
+  await page.getByRole("button", { name: "New habit" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Measurable" }).click();
+  await expect(dialog.getByPlaceholder("pages")).toBeVisible();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const close = (await dialog.getByRole("button", { name: "Close" }).boundingBox())!;
+  expect.soft(close.y, "top of the Close button").toBeGreaterThanOrEqual(93);
+  const footer = (await dialog.locator('[data-slot="footer"]').boundingBox())!;
+  expect.soft(footer.y + footer.height, "bottom of the footer").toBeLessThanOrEqual(844 - 34);
+});
+
 test("a failed habits load offers a retry, not the empty state", async ({ page }) => {
   await login(page);
   await page.route(/\/habits\/overview/, (route) => route.fulfill({ status: 500, headers: CORS, json: {} }));
