@@ -55,11 +55,11 @@ const SCREENS = [
 
 function run(command, args) {
   return new Promise((done) => {
-    execFile(command, args, { cwd: root, timeout: 60_000, maxBuffer: 1 << 26 }, (error, stdout) => {
+    execFile(command, args, { cwd: root, timeout: 180_000, maxBuffer: 1 << 26 }, (error, stdout) => {
       try {
         done(JSON.parse(stdout));
       } catch {
-        done({ failed: String(error ?? "no JSON in the output") });
+        done({ failed: error?.killed ? "timed out" : String(error ?? "no JSON in the output") });
       }
     });
   });
