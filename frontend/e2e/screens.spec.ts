@@ -515,7 +515,7 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-/** The insets an iPhone reports in Telegram fullscreen. */
+/** The insets an iPhone reports in Telegram fullscreen, 93px at the top. */
 function setTelegramInsets(page: Page) {
   return page.evaluate(() => {
     const { style } = document.documentElement;
@@ -544,13 +544,18 @@ test("headers stay equally tall and keep their buttons off the line under Telegr
     expect.soft((await header.boundingBox())!.height, `${title} header without an inset`).toBe(64);
 
     await setTelegramInsets(page);
-    const { height, gaps } = await header.evaluate((el) => {
+    const { height, tops, gaps } = await header.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const buttons = [...el.querySelectorAll("button")].filter((b) => b.checkVisibility());
-      return { height: box.height, gaps: buttons.map((b) => box.bottom - b.getBoundingClientRect().bottom) };
+      return {
+        height: box.height,
+        tops: buttons.map((b) => b.getBoundingClientRect().top),
+        gaps: buttons.map((b) => box.bottom - b.getBoundingClientRect().bottom),
+      };
     });
     if (button) {
       expect(gaps.length, `${title} header buttons`).toBeGreaterThan(0);
+      expect.soft(Math.min(...tops), `${title} top of the header buttons`).toBeGreaterThanOrEqual(93);
       expect.soft(Math.min(...gaps), `${title} space under the header buttons`).toBeGreaterThanOrEqual(8);
     }
     heights[title] = height;
@@ -568,8 +573,7 @@ test("a tall dialog stays between Telegram's controls and the bottom inset", asy
   await dialog.getByRole("radio", { name: "Measurable" }).click();
   await expect(dialog.getByPlaceholder("pages")).toBeVisible();
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const close = (await dialog.getByRole("button", { name: "Close" }).boundingBox())!;
-  expect.soft(close.y, "top of the Close button").toBeGreaterThanOrEqual(93);
+  expect.soft((await dialog.boundingBox())!.y, "top of the dialog").toBeGreaterThanOrEqual(93);
   const footer = (await dialog.locator('[data-slot="footer"]').boundingBox())!;
   expect.soft(footer.y + footer.height, "bottom of the footer").toBeLessThanOrEqual(844 - 34);
 });
