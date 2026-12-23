@@ -49,10 +49,14 @@ export default defineNuxtPlugin(async () => {
     }
   } catch {}
 
-  const { isMiniApp } = useTelegram();
-  isMiniApp.value = true;
-
+  // The SDK defines window.Telegram.WebApp in any browser; only initData means Telegram.
   if (!wa.initData) return; // Opened outside Telegram bot context — nothing native to auth.
+
+  // Set after hydration: the server renders with false, and the first client render has to match it.
+  const { isMiniApp, parentPath } = useTelegram();
+  useNuxtApp().hooks.hookOnce("app:suspense:resolve", () => {
+    isMiniApp.value = true;
+  });
 
   // Paint Telegram's native chrome to match the app's resolved theme. The
   // theme itself follows the user's saved preference (applied by the dashboard
@@ -100,7 +104,9 @@ export default defineNuxtPlugin(async () => {
     }
   }
   // Native back button: shown on any nested /app page, hidden on the roots.
-  const back = () => router.back();
+  // It leads to the parent page, as the arrow does in a browser. The history cannot be trusted:
+  // it is empty for a page opened directly, and holds the same page twice after a redirect to it.
+  const back = () => navigateTo(parentPath.value ?? "/app", { replace: true });
   wa.BackButton.onClick(back);
   const ROOTS = new Set(["/app", "/app/rooms", "/app/profile", "/app/settings", "/"]);
   const syncBackButton = (path: string) => {
@@ -108,5 +114,9 @@ export default defineNuxtPlugin(async () => {
     else wa.BackButton.hide();
   };
   syncBackButton(useRoute().path);
-  router.afterEach((to) => syncBackButton(to.path));
+  router.afterEach((to, from, failure) => {
+    if (failure) return; // Cancelled, so the page on screen stays.
+    if (to.path !== from.path) parentPath.value = null;
+    syncBackButton(to.path);
+  });
 });

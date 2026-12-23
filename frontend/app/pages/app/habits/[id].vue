@@ -121,13 +121,7 @@ async function onDelete() {
     <template #header>
       <UDashboardNavbar :title="title" :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            to="/app"
-            aria-label="Back"
-          />
+          <BackButton to="/app" />
         </template>
         <template #right>
           <UButton

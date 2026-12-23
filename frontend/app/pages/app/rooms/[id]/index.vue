@@ -73,13 +73,7 @@ async function leaveRoom() {
     <template #header>
       <UDashboardNavbar :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            to="/app/rooms"
-            aria-label="Back"
-          />
+          <BackButton to="/app/rooms" />
         </template>
         <template #title>
           <span v-if="store.room" class="truncate">{{ store.room.name }}</span>

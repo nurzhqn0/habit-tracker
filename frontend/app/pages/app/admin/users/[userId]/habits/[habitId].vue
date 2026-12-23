@@ -27,13 +27,7 @@ onMounted(() =>
     <template #header>
       <UDashboardNavbar :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            :to="backTo"
-            aria-label="Back"
-          />
+          <BackButton :to="backTo" />
         </template>
         <template #title>
           <span v-if="habit">{{ habit.name }}</span>

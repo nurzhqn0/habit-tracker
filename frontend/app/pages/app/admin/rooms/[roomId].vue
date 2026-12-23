@@ -31,13 +31,7 @@ onMounted(() =>
     <template #header>
       <UDashboardNavbar :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            to="/app/admin"
-            aria-label="Back"
-          />
+          <BackButton to="/app/admin" />
         </template>
         <template #title>
           <span v-if="detail">{{ detail.room.name }}</span>

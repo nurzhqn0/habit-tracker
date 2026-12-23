@@ -77,13 +77,7 @@ async function remove() {
     <template #header>
       <UDashboardNavbar :toggle="false">
         <template #leading>
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            to="/app/profile"
-            aria-label="Back"
-          />
+          <BackButton to="/app/profile" />
         </template>
         <template #title>
           <span v-if="profile">{{ profile.first_name }}</span>
