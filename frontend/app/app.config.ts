@@ -40,7 +40,7 @@ export default defineAppConfig({
           fullscreen: false,
           class: {
             content:
-              "top-[calc(50%+(var(--app-inset-top)-var(--app-inset-bottom))/2)] max-h-[calc(100dvh-2rem-var(--app-inset-top)-var(--app-inset-bottom))] sm:max-h-[calc(100dvh-4rem-var(--app-inset-top)-var(--app-inset-bottom))]",
+              "top-[calc(50%+(var(--dialog-inset-top)-var(--dialog-inset-bottom))/2)] max-h-[calc(100dvh-2rem-var(--dialog-inset-top)-var(--dialog-inset-bottom))] sm:max-h-[calc(100dvh-4rem-var(--dialog-inset-top)-var(--dialog-inset-bottom))]",
           },
         },
       ],

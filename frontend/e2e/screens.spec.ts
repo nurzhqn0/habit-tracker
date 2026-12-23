@@ -563,19 +563,36 @@ test("headers stay equally tall and keep their buttons off the line under Telegr
   expect(new Set(Object.values(heights)).size, JSON.stringify(heights)).toBe(1);
 });
 
-test("a tall dialog stays between Telegram's controls and the bottom inset", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+async function openMeasurableHabitDialog(page: Page, viewport: { width: number; height: number }) {
+  await page.setViewportSize(viewport);
   await login(page);
   await settle(page);
   await setTelegramInsets(page);
   await page.getByRole("button", { name: "New habit" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Measurable" }).click();
-  await expect(dialog.getByPlaceholder("pages")).toBeVisible();
+  await expect(dialog.getByPlaceholder("pages")).toBeAttached();
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  expect.soft((await dialog.boundingBox())!.y, "top of the dialog").toBeGreaterThanOrEqual(93);
-  const footer = (await dialog.locator('[data-slot="footer"]').boundingBox())!;
-  expect.soft(footer.y + footer.height, "bottom of the footer").toBeLessThanOrEqual(844 - 34);
+  return dialog;
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`a tall dialog stays between Telegram's insets at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    const dialog = await openMeasurableHabitDialog(page, viewport);
+    expect.soft((await dialog.boundingBox())!.y, "top of the dialog").toBeGreaterThanOrEqual(93);
+    const footer = (await dialog.locator('[data-slot="footer"]').boundingBox())!;
+    expect.soft(footer.y + footer.height, "bottom of the footer").toBeLessThanOrEqual(viewport.height - 34);
+  });
+}
+
+test("a dialog keeps its fields and buttons in view when the keyboard leaves little height", async ({ page }) => {
+  const dialog = await openMeasurableHabitDialog(page, { width: 360, height: 300 });
+  await expect.soft(dialog.getByRole("button", { name: "Create" })).toBeInViewport({ ratio: 1 });
+  const fieldArea = await dialog.locator('[data-slot="body"]').evaluate((el) => {
+    const { paddingTop, paddingBottom } = getComputedStyle(el);
+    return el.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+  });
+  expect.soft(fieldArea, "height left for the fields").toBeGreaterThanOrEqual(40);
 });
 
 test("a failed habits load offers a retry, not the empty state", async ({ page }) => {
