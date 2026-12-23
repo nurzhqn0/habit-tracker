@@ -54,6 +54,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 44 | Pinch zoom is off (`maximum-scale=1` in `nuxt.config.ts`, a deploy that waits for approval). Could 3 there | idea | |
 | 45 | Frequency chart starts on Sunday whatever the first-day setting says. Could 4 there | idea | |
 | 46 | Toasts cover the bottom bar on phones, and the habit figures leave one alone on a third row. Could 5 and 6 there | idea | |
+| 47 | Readability left over from the screen audit: solid buttons fall to 3.5 to 4.2:1 while hovered in light mode (Nuxt UI's default), brown and dark grey checkmarks are faint in dark mode, and the audit does not open the delete, room settings and link dialogs, menus or toasts | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
