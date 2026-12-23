@@ -78,7 +78,7 @@ const shareUrl = computed(() => {
         Share this link. Anyone with it can join the room.
       </p>
       <div class="flex gap-2">
-        <UInput :model-value="link" readonly class="flex-1" />
+        <UInput :model-value="link" readonly class="flex-1" aria-label="Invite link" />
         <UButton icon="i-lucide-copy" aria-label="Copy" @click="copyLink" />
         <UTooltip text="Rotate the link. Older links stop working">
           <UButton
@@ -113,7 +113,7 @@ const shareUrl = computed(() => {
         Invite by Telegram username. We'll message them if they've connected the HabitFlow bot.
       </p>
       <form class="flex gap-2" @submit.prevent="sendUsernameInvite">
-        <UInput v-model="username" placeholder="@username" class="flex-1" />
+        <UInput v-model="username" placeholder="@username" class="flex-1" aria-label="Telegram username" />
         <UButton
           type="submit"
           :loading="sendBusy"

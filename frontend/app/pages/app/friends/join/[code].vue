@@ -50,14 +50,14 @@ async function accept() {
   <div class="flex min-h-[50vh] flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
     <template v-if="failed">
       <UIcon name="i-lucide-link-2-off" class="size-10 text-muted" />
-      <p class="font-semibold text-highlighted">Invite link is invalid or expired</p>
+      <h1 class="font-semibold text-highlighted">Invite link is invalid or expired</h1>
       <UButton to="/app/profile" label="Back to profile" variant="subtle" />
     </template>
     <UIcon v-else-if="!card" name="i-lucide-loader-circle" class="size-8 animate-spin text-muted" />
     <template v-else>
       <UAvatar :src="card.photo_url" :alt="card.first_name" size="3xl" />
       <div>
-        <p class="text-lg font-semibold text-highlighted">{{ card.first_name }}</p>
+        <h1 class="text-lg font-semibold text-highlighted">{{ card.first_name }}</h1>
         <p v-if="card.username" class="text-sm text-muted">@{{ card.username }}</p>
       </div>
       <p v-if="card.is_self" class="text-sm text-muted">This is your own invite link.</p>

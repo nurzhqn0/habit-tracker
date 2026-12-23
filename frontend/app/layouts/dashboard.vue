@@ -83,7 +83,9 @@ function isActive(to: string): boolean {
       </template>
     </UDashboardSidebar>
 
-    <slot />
+    <main class="contents">
+      <slot />
+    </main>
 
     <nav
       class="fixed inset-x-0 bottom-0 z-40 flex border-t border-default bg-default lg:hidden"

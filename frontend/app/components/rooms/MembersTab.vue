@@ -93,7 +93,7 @@ function memberMenu(member: RoomMember): DropdownMenuItem[][] {
       v-for="member in store.members"
       :key="member.user_id"
       class="flex items-center gap-3 py-1.5"
-      :class="store.isAdmin ? 'hover:bg-elevated/60 -mx-2 rounded-md px-2' : ''"
+      :class="store.isAdmin ? 'hover:bg-elevated/50 -mx-2 rounded-md px-2' : ''"
     >
       <div
         class="flex min-w-0 flex-1 items-center gap-3"

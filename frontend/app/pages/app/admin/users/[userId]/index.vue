@@ -6,7 +6,7 @@ import {
   weekdayShort,
   dayOfMonth,
 } from "~/composables/useDates";
-import { paletteColor } from "~/composables/usePalette";
+import { paletteColor, paletteText } from "~/composables/usePalette";
 
 definePageMeta({ layout: "dashboard", middleware: "admin" });
 
@@ -142,7 +142,7 @@ watch(period, () => {
             <div
               v-for="date in days"
               :key="date"
-              class="text-muted w-9 text-center text-[10px] leading-tight uppercase"
+              class="text-muted w-9 text-center text-[11px] leading-tight uppercase"
             >
               <div>{{ weekdayShort(date) }}</div>
               <div
@@ -173,7 +173,7 @@ watch(period, () => {
                 <div class="min-w-0 flex-1">
                   <p
                     class="truncate text-sm font-medium"
-                    :style="{ color: paletteColor(item.habit.color) }"
+                    :style="{ color: paletteText(paletteColor(item.habit.color)) }"
                   >
                     {{ item.habit.name }}
                   </p>
@@ -182,7 +182,7 @@ watch(period, () => {
                       v-if="item.streak >= 1"
                       class="flex shrink-0 items-center gap-0.5 whitespace-nowrap"
                     >
-                      <UIcon name="i-lucide-flame" class="size-3 text-warning" />
+                      <UIcon name="i-lucide-flame" class="size-3 text-warning-500 dark:text-warning" />
                       {{ formatStreak(item.streak, item.habit) }}
                     </span>
                     <span
@@ -200,6 +200,8 @@ watch(period, () => {
             <template v-for="date in days" :key="date">
               <HabitNumberCell
                 v-if="item.habit.type === 1"
+                :name="item.habit.name"
+                :date="date"
                 :value="item.entries[date]"
                 :target-value="item.habit.target_value"
                 :target-type="item.habit.target_type"
@@ -209,6 +211,8 @@ watch(period, () => {
               />
               <HabitCheckmarkCell
                 v-else
+                :name="item.habit.name"
+                :date="date"
                 :value="item.entries[date]"
                 :color="paletteColor(item.habit.color)"
                 :show-question-marks="false"

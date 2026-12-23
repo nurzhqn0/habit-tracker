@@ -3,8 +3,12 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignif
 </script>
 
 <script setup lang="ts">
+import { paletteText } from "~/composables/usePalette";
+
 const props = defineProps<{
   value: number | undefined; // stored x1000
+  name: string;
+  date: string;
   targetValue: number;
   targetType: 0 | 1;
   color: string;
@@ -27,6 +31,10 @@ const label = computed(() =>
   real.value === null || exact.value.length <= 5 ? exact.value : compact.format(real.value),
 );
 const title = computed(() => (label.value !== exact.value ? exact.value : undefined));
+const ariaLabel = computed(() => {
+  const entry = real.value === null ? "no entry" : `${exact.value} ${props.unit}`.trim();
+  return `${props.name}, ${props.date}: ${entry}`;
+});
 
 function openPopover() {
   input.value = real.value !== null ? String(real.value) : "";
@@ -45,9 +53,11 @@ function save() {
 <template>
   <div
     v-if="readonly"
+    role="img"
+    :aria-label="ariaLabel"
     class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums"
-    :class="reached ? 'font-bold' : 'text-dimmed'"
-    :style="reached ? { color } : {}"
+    :class="reached ? 'font-bold' : 'text-muted'"
+    :style="reached ? { color: paletteText(color) } : {}"
     :title="title"
   >
     {{ label }}
@@ -56,9 +66,10 @@ function save() {
     <button
       type="button"
       class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums transition hover:bg-elevated"
-      :class="reached ? 'font-bold' : 'text-dimmed'"
-      :style="reached ? { color } : {}"
+      :class="reached ? 'font-bold' : 'text-muted hover:text-toned'"
+      :style="reached ? { color: paletteText(color) } : {}"
       :title="title"
+      :aria-label="ariaLabel"
       @click="openPopover"
     >
       {{ label }}
@@ -73,6 +84,7 @@ function save() {
           min="0"
           autofocus
           :placeholder="`0 ${unit}`"
+          aria-label="Value"
           class="w-28"
         />
         <span v-if="unit" class="text-xs text-muted">{{ unit }}</span>

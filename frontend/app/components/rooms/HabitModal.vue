@@ -211,6 +211,7 @@ async function save() {
               :min="1"
               :max="366"
               class="w-24"
+              aria-label="Times"
             />
             <span>times per</span>
             <UInputNumber
@@ -218,6 +219,7 @@ async function save() {
               :min="1"
               :max="366"
               class="w-24"
+              aria-label="Days"
             />
             <span>days</span>
           </div>
@@ -252,6 +254,7 @@ async function save() {
                 v-model="reminderTime"
                 type="time"
                 class="w-32"
+                aria-label="Reminder time"
               />
             </div>
             <div v-if="reminderEnabled" class="flex gap-1">

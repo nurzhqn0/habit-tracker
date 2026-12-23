@@ -75,7 +75,7 @@ onMounted(() =>
         </UCard>
 
         <section>
-          <h3 class="text-highlighted mb-2 text-sm font-semibold">Owner</h3>
+          <h2 class="text-highlighted mb-2 text-sm font-semibold">Owner</h2>
           <NuxtLink
             :to="`/app/admin/users/${detail.owner.id}`"
             class="hover:bg-elevated/50 flex items-center gap-3 rounded-md px-2 py-2 transition"
@@ -98,9 +98,9 @@ onMounted(() =>
         </section>
 
         <section>
-          <h3 class="text-highlighted mb-2 text-sm font-semibold">
+          <h2 class="text-highlighted mb-2 text-sm font-semibold">
             Members ({{ detail.members.length }})
-          </h3>
+          </h2>
           <div class="flex flex-col divide-y divide-default">
             <NuxtLink
               v-for="member in detail.members"
@@ -130,9 +130,9 @@ onMounted(() =>
         </section>
 
         <section>
-          <h3 class="text-highlighted mb-2 text-sm font-semibold">
+          <h2 class="text-highlighted mb-2 text-sm font-semibold">
             Room habits ({{ detail.habits.length }})
-          </h3>
+          </h2>
           <p
             v-if="detail.habits.length === 0"
             class="text-muted px-2 text-sm"

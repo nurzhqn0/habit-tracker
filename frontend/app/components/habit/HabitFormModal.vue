@@ -234,9 +234,9 @@ async function submit() {
         <UFormField label="Frequency">
           <USelect v-model="freqPreset" :items="FREQ_PRESETS.map((p) => p.label)" class="w-full" />
           <div v-if="freqPreset === 'Custom…'" class="mt-2 flex items-center gap-2 text-sm text-muted">
-            <UInputNumber v-model="customNum" :min="1" :max="366" class="w-24" />
+            <UInputNumber v-model="customNum" :min="1" :max="366" class="w-24" aria-label="Times" />
             <span>times per</span>
-            <UInputNumber v-model="customDen" :min="1" :max="366" class="w-24" />
+            <UInputNumber v-model="customDen" :min="1" :max="366" class="w-24" aria-label="Days" />
             <span>days</span>
           </div>
         </UFormField>
@@ -268,7 +268,7 @@ async function submit() {
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-3">
               <USwitch v-model="reminderEnabled" :disabled="isLinked" />
-              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" :disabled="isLinked" />
+              <UInput v-if="reminderEnabled" v-model="reminderTime" type="time" class="w-32" aria-label="Reminder time" :disabled="isLinked" />
             </div>
             <div v-if="reminderEnabled" class="flex gap-1">
               <UButton

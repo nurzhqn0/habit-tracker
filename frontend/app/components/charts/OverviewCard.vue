@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { paletteText } from "~/composables/usePalette";
+
 defineProps<{
   stats: {
     score_today: number;
@@ -32,7 +34,7 @@ function diffColor(value: number): string {
       <div class="flex items-center gap-3 sm:col-span-1">
         <HabitScoreRing :score="stats.score_today" :color="color" :size="52" />
         <div>
-          <p class="text-2xl font-bold tabular-nums" :style="{ color }">{{ pct(stats.score_today) }}</p>
+          <p class="text-2xl font-bold tabular-nums" :style="{ color: paletteText(color) }">{{ pct(stats.score_today) }}</p>
           <p class="text-xs text-muted">strength</p>
         </div>
       </div>

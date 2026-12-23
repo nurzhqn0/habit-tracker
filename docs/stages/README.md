@@ -43,7 +43,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 33 | Choose what to share from a friend's page | done | [33-share-from-friend-page.md](33-share-from-friend-page.md) |
 | 34 | A user without a Telegram photo shows a broken image after a server-rendered load: `GET /avatars/{id}` 404s before hydration, so UAvatar misses the error event | done | |
 | 35 | A skipped day (value 3) on a measurable habit shows as 0.003 in the grid | idea | |
-| 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | idea | |
+| 36 | Faint text left out of the contrast check in `screens.spec.ts`: empty or below-target number cells and history day cells (about 2.5:1), and the yellow confirm buttons (rotate link, transfer ownership) that the spec does not open | done | |
 | 37 | A token refresh from an open tab that answers after a logout signs the person back in, switches the browser to the previous person, or wipes a new sign-in; one that answers after its page was left is lost, which signs the person out later | done | |
 | 38 | Logout revokes only the token it is sent, so an older one of the same sign-in still works for 60 seconds, or 30 days after two tabs refresh at once. Finding 4 there | idea | |
 | 39 | A lost refresh answer signs the user out when the retry comes more than 60 seconds later. Finding 5 there | idea | |
@@ -54,6 +54,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 44 | Pinch zoom is off (`maximum-scale=1` in `nuxt.config.ts`, a deploy that waits for approval). Could 3 there | idea | |
 | 45 | Frequency chart starts on Sunday whatever the first-day setting says. Could 4 there | idea | |
 | 46 | Toasts cover the bottom bar on phones, and the habit figures leave one alone on a third row. Could 5 and 6 there | idea | |
+| 47 | Readability left over from the screen audit: solid buttons fall to 3.5 to 4.2:1 while hovered in light mode (Nuxt UI's default), brown and dark grey checkmarks are faint in dark mode, and the audit does not open the delete, room settings and link dialogs, menus or toasts | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
