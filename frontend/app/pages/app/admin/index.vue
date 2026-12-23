@@ -3,6 +3,7 @@ import { getAdminStats } from "~/services/api/admin";
 
 definePageMeta({ layout: "dashboard", middleware: "admin" });
 useHead({ title: "Admin" });
+useTelegram().parentPath.value = "/app/settings";
 
 const toast = useToast();
 const { data: stats, refresh } = useCached("admin/stats", getAdminStats);

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Telegram draws its own Back button on nested pages (plugins/telegram.client.ts).
 // The arrow is for where there is none: a browser, or a Mini App older than Bot API 6.1.
-defineProps<{ to: string }>();
+const props = defineProps<{ to: string }>();
 
-const { isMiniApp, webApp } = useTelegram();
+const { isMiniApp, parentPath, webApp } = useTelegram();
+parentPath.value = props.to;
 const hasNativeBack = computed(() => isMiniApp.value && !!webApp()?.isVersionAtLeast?.("6.1"));
 </script>
 
