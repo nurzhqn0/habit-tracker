@@ -187,7 +187,9 @@ test("in Telegram Back leads out of a room opened directly or by an invite link"
     await page.goto(`/app${launch("8.0", `join_${room.invite_code}`)}`);
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await page.reload();
-    await expect.poll(previous, "after the reload").toBe(path);
+    // The join page also has the room as its previous page, and Back leads elsewhere from there.
+    const current = () => page.evaluate(() => [window.location.pathname, window.history.state?.back]);
+    await expect.poll(current, "after the reload").toEqual([path, path]);
     await pressNativeBack(page);
     await expect(page, "after a reload").toHaveURL(/\/app\/rooms$/);
   } finally {
