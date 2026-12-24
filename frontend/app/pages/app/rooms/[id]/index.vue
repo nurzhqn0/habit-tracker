@@ -50,8 +50,13 @@ onBeforeMount(async () => {
 
 async function deleteRoom() {
   deleteRoomOpen.value = false;
-  await store.deleteRoom();
-  router.replace("/app/rooms");
+  settingsOpen.value = false;
+  try {
+    await store.deleteRoom();
+    router.replace("/app/rooms");
+  } catch {
+    toast.add({ title: "Could not delete room", color: "error" });
+  }
 }
 
 async function leaveRoom() {
@@ -111,18 +116,6 @@ async function leaveRoom() {
             "
           />
           <UButton
-            v-if="store.isOwner"
-            icon="i-lucide-trash-2"
-            color="error"
-            variant="ghost"
-            aria-label="Delete room"
-            @click="
-              () => {
-                deleteRoomOpen = true;
-              }
-            "
-          />
-          <UButton
             v-if="!store.isOwner && store.room"
             icon="i-lucide-log-out"
             color="neutral"
@@ -174,7 +167,14 @@ async function leaveRoom() {
       </UTabs>
 
       <RoomsInviteModal v-model:open="inviteOpen" />
-      <RoomsSettingsModal v-model:open="settingsOpen" />
+      <RoomsSettingsModal
+        v-model:open="settingsOpen"
+        @delete="
+          () => {
+            deleteRoomOpen = true;
+          }
+        "
+      />
       <ConfirmModal
         v-model:open="deleteRoomOpen"
         :title="`Delete “${store.room?.name}”?`"

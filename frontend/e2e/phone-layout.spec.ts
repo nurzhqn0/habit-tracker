@@ -62,11 +62,77 @@ test("room header buttons that show only an icon are all the same width", async 
   await openRoom(page);
 
   const widths = [];
-  for (const name of ["Export", "Invite", "Room settings", "Delete room"]) {
+  for (const name of ["Export", "Invite", "Room settings"]) {
     widths.push((await button(page, name).boundingBox())!.width);
   }
 
-  expect(widths).toEqual([32, 32, 32, 32]);
+  expect(widths).toEqual([32, 32, 32]);
+});
+
+test("Delete room is in Room settings, behind a confirmation", async ({ page }) => {
+  const id = (await api("POST", "/rooms", { name: "Room to delete", description: "" })).id;
+  const exists = async () => (await api("GET", "/rooms")).some((room: { id: number }) => room.id === id);
+  try {
+    await login(page);
+    await page.goto(`/app/rooms/${id}`);
+    await expect(page.getByRole("heading", { name: "Room to delete" })).toBeVisible();
+    await expect(button(page, "Room settings")).toBeVisible();
+    await expect(button(page, "Delete room")).toHaveCount(0);
+
+    await button(page, "Room settings").click();
+    const settings = page.getByRole("dialog", { name: "Room settings" });
+    const confirm = page.getByRole("dialog", { name: "Delete “Room to delete”?" });
+    await settings.getByLabel("Name").fill("Edited name");
+    await settings.getByRole("button", { name: "Delete room" }).click();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(settings.getByLabel("Name")).toHaveValue("Edited name");
+    expect(await exists()).toBe(true);
+
+    await settings.getByRole("button", { name: "Delete room" }).click();
+    await confirm.getByRole("button", { name: "Delete room" }).click();
+    await expect(page).toHaveURL(/\/app\/rooms$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
+    expect(await exists()).toBe(false);
+  } finally {
+    if (await exists()) await api("DELETE", `/rooms/${id}`);
+  }
+});
+
+test("a room that could not be deleted stays open and says so", async ({ page }) => {
+  await page.route(`${API}/rooms/${seed.room}`, (route) =>
+    route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { detail: "" } }) : route.fallback(),
+  );
+  await openRoom(page);
+  await button(page, "Room settings").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete room" }).click();
+  await page.getByRole("dialog", { name: /^Delete/ }).getByRole("button", { name: "Delete room" }).click();
+
+  await expect(page.getByText("Could not delete room", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/app/rooms/${seed.room}$`));
+});
+
+test("an admin who does not own the room gets no Delete room", async ({ page }) => {
+  // The suite has one user, so the responses make them an admin of someone else's room.
+  await page.route(`${API}/rooms/${seed.room}`, async (route) => {
+    const response = await route.fetch();
+    const room = await response.json();
+    await route.fulfill({ response, json: { ...room, owner_id: room.owner_id + 1 } });
+  });
+  await page.route(`${API}/rooms/${seed.room}/members`, async (route) => {
+    const response = await route.fetch();
+    const members: object[] = await response.json();
+    await route.fulfill({ response, json: members.map((member) => ({ ...member, role: "admin" })) });
+  });
+  await openRoom(page);
+  await expect(button(page, "Leave room")).toBeVisible();
+
+  await button(page, "Room settings").click();
+  const settings = page.getByRole("dialog", { name: "Room settings" });
+  await expect(settings.getByLabel("Name")).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Delete room" })).toHaveCount(0);
 });
 
 /** Where the Sort button sits, measured from the first row of the grid under it. */

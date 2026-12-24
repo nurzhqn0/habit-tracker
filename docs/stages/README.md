@@ -55,7 +55,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 45 | Frequency chart starts on Sunday whatever the first-day setting says. Could 4 there | idea | |
 | 46 | Toasts cover the bottom bar on phones, and the habit figures leave one alone on a third row. Could 5 and 6 there | idea | |
 | 47 | Readability left over from the screen audit: solid buttons fall to 3.5 to 4.2:1 while hovered in light mode (Nuxt UI's default), brown and dark grey checkmarks are faint in dark mode, and the audit does not open the delete, room settings and link dialogs, menus or toasts | idea | |
-| 48 | Delete room is a permanent red icon 6px from Room settings in the room header. The owner chooses: keep it, or move it into Room settings. `.design/telegram-header/DESIGN_REVIEW.md` | idea | |
+| 48 | Delete room moved from a red icon in the room header into the Room settings dialog | done | [48-delete-room-in-settings.md](48-delete-room-in-settings.md) |
 | 49 | The cross of a day with no entry is 1.39:1 in light mode and differs from "not done" (2.5:1) only in faintness. The owner chooses: darker crosses as in uHabits, or the "-" that number cells use. Same review | idea | |
 | 50 | A switch that is off is 1.21:1 against its card in light mode and 1.76:1 in dark, under the 3:1 of WCAG 1.4.11. Nuxt UI's default. Same review | idea | |
 
