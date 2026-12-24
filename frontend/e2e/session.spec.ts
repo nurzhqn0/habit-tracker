@@ -42,10 +42,17 @@ async function holdRefresh(
   );
 
   // An access token with a broken signature makes the next request answer 401, which sends the refresh.
-  await page.evaluate(() => {
+  // The app hears of the new cookie through this event; a request sent sooner still carries the good token.
+  await page.evaluate(async () => {
+    const noticed = new Promise<void>((resolve) => {
+      (window as any).cookieStore.addEventListener("change", (event: { changed: { name?: string }[] }) => {
+        if (event.changed.some((cookie) => cookie.name === "hf_access")) resolve();
+      });
+    });
     const broken = `${localStorage.getItem("hf_access")}x`;
     document.cookie = `hf_access=${broken}; path=/; max-age=2592000; secure; samesite=none`;
     localStorage.setItem("hf_access", broken);
+    await noticed;
   });
   await send(page);
   await held;
