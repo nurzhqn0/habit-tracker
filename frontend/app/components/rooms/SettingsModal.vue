@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const open = defineModel<boolean>("open", { required: true });
+const emit = defineEmits<{ delete: [] }>();
 
 const store = useRoomStore();
 const toast = useToast();
@@ -54,6 +55,21 @@ async function save() {
           label="Show member list to members"
           description="Admins always see it."
         />
+        <template v-if="store.isOwner">
+          <USeparator />
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="subtle"
+            label="Delete room"
+            class="self-start"
+            @click="
+              () => {
+                emit('delete');
+              }
+            "
+          />
+        </template>
       </form>
     </template>
     <template #footer>
