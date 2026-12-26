@@ -58,6 +58,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 48 | Delete room moved from a red icon in the room header into the Room settings dialog | done | [48-delete-room-in-settings.md](48-delete-room-in-settings.md) |
 | 49 | The cross of a day with no entry is 1.39:1 in light mode and differs from "not done" (2.5:1) only in faintness. The owner chooses: darker crosses as in uHabits, or the "-" that number cells use. Same review | idea | |
 | 50 | A switch that is off is 1.21:1 against its card in light mode and 1.76:1 in dark, under the 3:1 of WCAG 1.4.11. Nuxt UI's default. Same review | idea | |
+| 51 | Habit cards: a second look for the Habits page, with a first-time chooser | building | [51-habit-cards.md](51-habit-cards.md) |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 
