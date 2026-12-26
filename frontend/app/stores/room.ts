@@ -144,9 +144,11 @@ export const useRoomStore = defineStore("room", {
     },
 
     async toggle(roomHabitId: number, date: string) {
+      const { prefs, load } = usePreferences();
+      if (!prefs.value) await load();
       const item = this.habits.find((i) => i.habit.id === roomHabitId);
       const previous = item?.entries[date];
-      if (item) item.entries[date] = nextToggleValue(previous ?? UNKNOWN, usePreferences().prefs.value);
+      if (item) item.entries[date] = nextToggleValue(previous ?? UNKNOWN, prefs.value);
       this._touch(habitsKey(this.roomId));
       try {
         const change = await roomsApi.toggleRoomHabitEntry(this.roomId, roomHabitId, date);

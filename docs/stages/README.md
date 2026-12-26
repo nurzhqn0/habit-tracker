@@ -65,6 +65,8 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 55 | Create habit saves what the person did not mean: a target typed as `1,5` becomes 15 and `1.3` becomes 1.5, an emptied target and a reminder with every day off are accepted. Create stays grey without saying that the target is missing, and a tap outside the dialog drops what was typed. Found by `screen-check` | idea | |
 | 56 | When their data fails to load, Rooms says "No rooms yet" and Profile says "0 friends" and "No friends yet", with no error and no retry. Profile also says "0 friends" while loading. Settings stays blank. The Habits page does this right. Found by `screen-check` | idea | |
 | 57 | Deleting a habit shows nothing while the server works, and nothing at all when it fails: `onDelete` in `pages/app/habits/[id].vue` has no `catch`. Found by `screen-check` | idea | |
+| 58 | The account stays on UTC until the person opens Settings, the only page that copies the time zone of the device. After local midnight the habit page then shows yesterday as today and its history cannot mark the new day, while the Habits page already can. Reminders, scores and streaks use the same time zone | idea | |
+| 59 | A habit linked to a room: mark it on the Habits page and open the room before the save is answered, and the room keeps showing the old day until it is loaded again. Rooms also handle quick, failed and late edits less well than the Habits page | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 

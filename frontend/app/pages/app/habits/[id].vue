@@ -69,8 +69,15 @@ async function saveEntry(edit: Promise<void>) {
   } catch {
     toast.add({ title: "Could not save entry", color: "error" });
   }
-  if (!store.isSaving(habitId)) await refresh().catch(() => {});
 }
+
+// An edit made on the Habits page can finish here, so the charts follow every save of the habit.
+watch(
+  () => store.saving[habitId],
+  (saving) => {
+    if (saving === false) refresh().catch(() => {});
+  },
+);
 
 async function onPickDay(date: string) {
   if (!habit.value) return;
