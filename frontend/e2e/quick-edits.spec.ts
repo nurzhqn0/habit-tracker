@@ -30,7 +30,8 @@ async function start(page: Page, freq_den: number, skip_days_enabled = false) {
   await page.waitForLoadState("networkidle");
 }
 
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await api("PATCH", "/me/preferences", { skip_days_enabled: false, show_question_marks: false });
   await api("DELETE", `/habits/${seed.id}`);
   if (seed.room) await api("DELETE", `/rooms/${seed.room}`);
@@ -239,8 +240,10 @@ for (const [from, value, to] of [["done", 2, "skipped"], ["skipped", 3, "not don
     await cell(page, 1).click();
     await sleep(200);
     await expect(cell(page, 1)).toHaveAccessibleName(new RegExp(`: ${to}$`), { timeout: 100 });
+    const answered = page.waitForResponse(/\/toggle$/);
     release();
-    await page.waitForLoadState("networkidle");
+    await answered;
+    await sleep(200);
     await expect(cell(page, 1)).toHaveAccessibleName(new RegExp(`: ${to}$`));
   });
 }
@@ -257,8 +260,10 @@ test("with skip days on, a tap on a done day in a room shows skipped at once", a
   await cell(page, 1).click();
   await sleep(200);
   await expect(cell(page, 1)).toHaveAccessibleName(/: skipped$/, { timeout: 100 });
+  const answered = page.waitForResponse(/\/toggle$/);
   release();
-  await page.waitForLoadState("networkidle");
+  await answered;
+  await sleep(200);
   await expect(cell(page, 1)).toHaveAccessibleName(/: skipped$/);
 });
 
@@ -444,4 +449,41 @@ test("a tap before the preferences have loaded never shows a wrong state", async
   expect([...seen].filter((state) => state !== "skipped")).toEqual(["done", "not done"]);
   expect([...seen].at(-1)).toBe("not done");
   expect(await saved(1)).toBe(0);
+});
+
+test("a second tap saved while the app was hidden still shows when the network is lost after it", async ({ page }) => {
+  await start(page, 1);
+  let calls = 0;
+  await page.route(/\/api\/v1\/habits/, async (route) => {
+    const call = /\/entries\//.test(route.request().url()) ? ++calls : 0;
+    if (call === 0 || call > 2) return route.abort();
+    const response = await route.fetch();
+    if (call === 1) await sleep(1000);
+    await route.fulfill({ response });
+  });
+  await cell(page, 1).click();
+  await expect.poll(() => saved(1)).toBe(2);
+  await cell(page, 1).click();
+  await setVisible(page, "hidden");
+  await setVisible(page, "visible");
+  await expect(page.getByText("Could not save entry").first()).toBeVisible();
+  await sleep(500);
+  expect(await saved(1)).toBe(0);
+  await expect(cell(page, 1)).toHaveAccessibleName(/: not done$/);
+});
+
+test("a habit page opened during a save shows even when the read after the save fails", async ({ page }) => {
+  await start(page, 1);
+  await answerSlowly(page, 600);
+  let reads = 0;
+  await page.route(/\/stats\/all\?/, async (route) => {
+    if (reads++ > 0) return route.fulfill({ status: 502, json: {} });
+    const response = await route.fetch();
+    await sleep(1500);
+    await route.fulfill({ response });
+  });
+  await cell(page, 1).click();
+  await page.getByTestId("habit-row").filter({ hasText: NAME }).getByRole("link").click();
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(past(page, 1)).toBeVisible();
 });

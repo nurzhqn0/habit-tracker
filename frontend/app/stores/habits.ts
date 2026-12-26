@@ -33,8 +33,8 @@ export function keepShown(habitId: number, entries: Record<string, number>) {
 
 /** The newest edit of a day that waits for an earlier one. Its value can be sent more than once. */
 interface Waiting {
-  send: () => Promise<unknown>;
-  copy?: Promise<unknown>;
+  send: () => Promise<EntryChange>;
+  copy?: Promise<EntryChange | null>;
 }
 
 const waiting = new Map<string, Waiting>();
@@ -42,7 +42,7 @@ const waiting = new Map<string, Waiting>();
 /** The app may be closed before a waiting edit gets its turn, so a copy goes out now.
  *  The edit is still sent in its turn: the copy can reach the server before the earlier one. */
 export function sendWaiting() {
-  for (const edit of waiting.values()) edit.copy ??= edit.send().catch(() => {});
+  for (const edit of waiting.values()) edit.copy ??= edit.send().catch(() => null);
 }
 
 /** Resolves once every edit was answered, or after 5 seconds. */
@@ -202,7 +202,11 @@ export const useHabitsStore = defineStore("habits", {
       else waiting.delete(slot);
       const sent = day.last.then(async () => {
         if (waiting.get(slot) === turn) waiting.delete(slot);
-        await turn.copy;
+        const copied = await turn.copy;
+        if (copied) {
+          burst.answer = copied;
+          day.stored = copied.value;
+        }
         return cache.session() === session ? send(value, again) : null;
       });
       day.last = sent.catch(() => {});

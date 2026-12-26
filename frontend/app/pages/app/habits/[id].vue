@@ -50,7 +50,11 @@ async function loadAll() {
   }
 }
 
-onMounted(loadAll);
+let firstLoad: Promise<void> | undefined;
+
+onMounted(() => {
+  firstLoad = loadAll();
+});
 
 function onSaved(saved?: Habit) {
   if (saved && data.value) Object.assign(data.value.habit, saved);
@@ -74,8 +78,11 @@ async function saveEntry(edit: Promise<void>) {
 // An edit made on the Habits page can finish here, so the charts follow every save of the habit.
 watch(
   () => store.saving[habitId],
-  (saving) => {
-    if (saving === false) refresh().catch(() => {});
+  async (saving) => {
+    if (saving !== false) return;
+    // A refresh discards the answer of the first load, and would leave nothing to show if it failed.
+    await firstLoad;
+    await refresh().catch(() => {});
   },
 );
 
