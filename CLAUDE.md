@@ -30,6 +30,8 @@ End-to-end driving and screenshots: the `verify` skill in `.claude/skills/verify
 
 Design work: `/design-flow` walks brief, structure, tokens, tasks and build, `/design-review` checks the result. Output goes to `.design/<slug>/`, starting from `.design/habitflow/DESIGN_BRIEF.md`. The theme, Nuxt UI, the system fonts (CSP) and this file win over what those skills suggest. For screens that exist, skip the structure and token steps. Take review screenshots with the `verify` skill, not a Playwright MCP.
 
+After building or changing anything a person can see, run the `screen-check` skill. It measures the screen and reads four lenses drawn from the Laws of UX: `law-choices`, `law-layout`, `law-touch` and `law-motivation`. It fixes what it proves and checks the fix again. Its findings never block a merge.
+
 UI and UX bug reports go through the `design-panel` skill: one capture, then read-only reviewers from `.claude/agents/design-*.md` plus a Gemini seat. The `impeccable`, `bencium-*`, `accessibility-*` and `web-design-guidelines` skills are its reference material, and the same precedence holds. The `vercel-*` skills are for React and do not apply here.
 
 Secrets live in `.env`, `frontend/.env` and the server's `.env`. All are git-ignored. Never print or commit them.
@@ -61,7 +63,7 @@ Model roles come from `~/.claude/rules/pstack-models.md`. Where `AGENTS.md` or `
 
 1. **Pick.** Work the user asked for, else the lowest-numbered `ready` stage. Branch from an up-to-date `main`: `s<NN>-<slug>` for a stage, `fix/<slug>` or `feat/<slug>` otherwise.
 2. **Spec.** Stage work has a spec in `docs/stages/` (see `TEMPLATE.md`). No falsifiable done check: **spec-interview** first. An `idea` row is not permission to build. Features and fixes with a cheap test path: **tdd**, failing test first. A refactor keeps the same tests green before and after.
-3. **Build.** Main session delegates to `nrzhn-stack:poteto-agent` (role line `feature, refactoring` or `bug-fix`). The brief names the goal and the check that proves it done. Subagents don't commit.
+3. **Build.** Main session delegates to `nrzhn-stack:poteto-agent` (role line `feature, refactoring` or `bug-fix`). The brief names the goal and the check that proves it done. Subagents don't commit. For a change a person can see, the main session then runs `screen-check`.
 4. **Clean.** `/nrzhn-stack:deslop`, then **no-comments**.
 5. **Gate.** On the cleaned tree, `bash scripts/check.sh` ends with `== GATE PASSED`. A run with `CHECK_ALLOW_SKIP=1` never counts. Then the main session runs the spec's Verification itself, and `/verify` for any change a user can see (not for docs or tests only). A fix after review reruns steps 4 and 5.
 6. **Commit.** `type(scope): message`, matching `git log`. Stage explicit paths, never `git add -A` or `-f`. Run `sh scripts/check_paths.sh` after staging and again after committing, before any push. Never add Claude as a co-author.
