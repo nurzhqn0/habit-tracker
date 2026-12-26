@@ -1,20 +1,10 @@
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { chromium, IPHONE_TELEGRAM_INSETS, login, root, WEB } from "./app.mjs";
 
-const root = fileURLToPath(new URL("../../../../", import.meta.url));
-const { chromium } = createRequire(join(root, "frontend/package.json"))("@playwright/test");
-
-const WEB = process.env.WEB ?? "http://localhost:3311";
 const API = process.env.API ?? "http://localhost:8311/api/v1";
 const WIDTHS = { 390: 844, 768: 1024, 1280: 800 };
-const IPHONE_TELEGRAM_INSETS = {
-  "--tg-safe-area-inset-top": "47px",
-  "--tg-content-safe-area-inset-top": "46px",
-  "--tg-safe-area-inset-bottom": "34px",
-};
 
 const JOBS = [
   { theme: "light", widths: [390], scanPort: 9333 },
@@ -23,12 +13,13 @@ const JOBS = [
   { theme: "dark", widths: [768, 1280] },
 ];
 
-if (!process.argv[2]) throw new Error("usage: node capture.mjs <output folder>");
-const out = resolve(process.argv[2]);
+const [folder, ...only] = process.argv.slice(2);
+if (!folder) throw new Error("usage: node capture.mjs <output folder> [screen]...");
+const out = resolve(folder);
 mkdirSync(out, { recursive: true });
 
 const stats = (page) => page.getByText("Best streaks");
-const SCREENS = [
+const ALL_SCREENS = [
   { name: "habits", path: () => "/app", ready: (p) => p.getByTestId("habit-row").first() },
   {
     name: "create-habit",
@@ -52,6 +43,9 @@ const SCREENS = [
   { name: "profile", path: () => "/app/profile", ready: (p) => p.getByRole("button", { name: "Invite friend" }) },
   { name: "settings", path: () => "/app/settings", ready: (p) => p.getByText("Appearance & tracking") },
 ];
+const unknown = only.filter((name) => !ALL_SCREENS.some((screen) => screen.name === name));
+if (unknown.length) throw new Error(`no such screen: ${unknown.join(", ")}`);
+const SCREENS = only.length ? ALL_SCREENS.filter((screen) => only.includes(screen.name)) : ALL_SCREENS;
 
 function run(command, args) {
   return new Promise((done) => {
@@ -73,13 +67,6 @@ function detect(port) {
 
 const accesslint = (port, url) =>
   run("npx", ["-y", "@accesslint/cli@0.13.0", "scan", url, "--attach", "--port", String(port), "--format", "json"]);
-
-async function login(page) {
-  await page.goto(WEB);
-  await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
-  await page.getByRole("button", { name: /Dev login/ }).click();
-  await page.getByText("Sign in to HabitFlow").waitFor({ state: "detached" });
-}
 
 async function seed(page) {
   const token = (await page.context().cookies()).find((c) => c.name === "hf_access").value;
@@ -119,9 +106,9 @@ async function seed(page) {
   }
   const rooms = await api("GET", "/rooms");
   return {
-    yesNo: habits.find((h) => h.type === 0).id,
-    number: habits.find((h) => h.type === 1).id,
-    room: rooms[0].id,
+    yesNo: habits.find((h) => h.type === 0)?.id,
+    number: habits.find((h) => h.type === 1)?.id,
+    room: rooms[0]?.id,
   };
 }
 

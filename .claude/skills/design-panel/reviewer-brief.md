@@ -13,7 +13,7 @@ The brief and `CLAUDE.md` win over every skill. Skills written for marketing pag
 ## Evidence
 
 - Open the screenshots. Names are `<screen>-<theme>-<width>.png`.
-- The 390px screens stand for Telegram fullscreen on an iPhone. Telegram draws Close or Back at the top left and a menu at the top right, down to 85px, and the screenshots leave that strip empty. Set the same `--tg-*` variables, listed in `scripts/capture.mjs`, when you measure a phone screen yourself.
+- The 390px screens stand for Telegram fullscreen on an iPhone. Telegram draws Close or Back at the top left and a menu at the top right, down to 85px, and the screenshots leave that strip empty. Set the same `--tg-*` variables, listed in `scripts/app.mjs`, when you measure a phone screen yourself.
 - `scan-<screen>-<theme>.json` holds the automatic results at 390px. They miss most problems. Do not repeat them as your own.
 - To measure or click, write a Playwright script in your own new folder under `/tmp`, with your own browser context, against the URL you were given. Resolve Playwright through `frontend/package.json`, as the `verify` skill shows. Do not change stored data. Other reviewers share it.
 - After a click, move the mouse to a corner before you measure color. A hovered button has another color.
