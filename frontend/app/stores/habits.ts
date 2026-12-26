@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { NO, UNKNOWN, YES_AUTO, type EntryChange, type Habit, type HabitForm, type HabitOverviewItem } from "~~/shared/types/habits";
 import { shiftDateKey } from "~/composables/useDates";
+import { nextToggleValue } from "~/composables/nextToggle";
 import { apiFetch } from "~/services/api/client";
 
 export type SortMode = "manual" | "name" | "color" | "score" | "status";
@@ -26,8 +27,42 @@ const bursts = new Map<string, Burst>();
 /** Carries the session, so nothing left by one sign-in reaches the next. */
 const habitKey = (habitId: number) => `habit/${useCacheStore().session()}/${habitId}`;
 
-function keepShown(item: HabitItem) {
-  for (const [date, { shown }] of bursts.get(habitKey(item.habit.id))?.days ?? []) item.entries[date] = shown;
+export function keepShown(habitId: number, entries: Record<string, number>) {
+  for (const [date, { shown }] of bursts.get(habitKey(habitId))?.days ?? []) entries[date] = shown;
+}
+
+/** The newest edit of a day that waits for an earlier one. Its value can be sent more than once. */
+interface Waiting {
+  send: () => Promise<EntryChange>;
+  copy?: Promise<EntryChange | null>;
+}
+
+const waiting = new Map<string, Waiting>();
+
+/** The app may be closed before a waiting edit gets its turn, so a copy goes out now.
+ *  The edit is still sent in its turn: the copy can reach the server before the earlier one. */
+export function sendWaiting() {
+  for (const edit of waiting.values()) edit.copy ??= edit.send().catch(() => null);
+}
+
+/** Resolves once every edit was answered, or after 5 seconds. */
+export async function allSent() {
+  const answers = [...bursts.values()].flatMap(({ days }) => [...days.values()].map((day) => day.last));
+  await Promise.race([Promise.all(answers), new Promise((resolve) => setTimeout(resolve, 5000))]);
+}
+
+if (import.meta.client) {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") sendWaiting();
+  });
+}
+
+function putEntry(habitId: number, date: string, value: number, notes?: string) {
+  return apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}`, {
+    method: "PUT",
+    body: { value, notes },
+    keepalive: true,
+  });
 }
 
 async function readHabit(habitId: number) {
@@ -66,6 +101,8 @@ export const useHabitsStore = defineStore("habits", {
     from: "",
     to: "",
     sort: "manual" as SortMode,
+    /** By habit id. False once its edits are saved. */
+    saving: {} as Record<number, boolean>,
   }),
   actions: {
     async loadOverview(from: string, to: string) {
@@ -82,7 +119,7 @@ export const useHabitsStore = defineStore("habits", {
             () => apiFetch<HabitItem[]>("/habits/overview", { query: { from, to, sort: this.sort } }),
             (items) => {
               this.items = items;
-              this.items.forEach(keepShown);
+              this.items.forEach((item) => keepShown(item.habit.id, item.entries));
               this.loading = false;
             },
           ));
@@ -115,37 +152,63 @@ export const useHabitsStore = defineStore("habits", {
     },
 
     _applyChange(habitId: number, change: Omit<EntryChange, "value">) {
-      const item = this.items.find((i) => i.habit.id === habitId);
-      if (!item) return;
       const cache = useCacheStore();
-      item.score = change.score;
-      item.streak = change.streak;
-      item.entries = { ...change.entries };
-      keepShown(item);
-      item.hasFullHistory = true;
+      const item = this.items.find((i) => i.habit.id === habitId);
+      if (item) {
+        item.score = change.score;
+        item.streak = change.streak;
+        item.entries = { ...change.entries };
+        item.hasFullHistory = true;
+      }
       cache.touch(OVERVIEW);
       cache.touch(habitKey(habitId));
       editStats(habitId, (stats) => (stats.heatmap.entries = change.entries));
     },
 
-    async _edit(habitId: number, date: string, value: number, send: () => Promise<EntryChange>) {
+    _showBurst(habitId: number) {
+      const item = this.items.find((i) => i.habit.id === habitId);
+      if (item) keepShown(habitId, item.entries);
+      editStats(habitId, (stats) => keepShown(habitId, stats.heatmap.entries));
+    },
+
+    async _edit(
+      habitId: number,
+      date: string,
+      current: number | undefined,
+      next: (before: number) => number,
+      send: (value: number, again: boolean) => Promise<EntryChange>,
+    ) {
       const cache = useCacheStore();
       const session = cache.session();
       const key = habitKey(habitId);
       const burst: Burst = bursts.get(key) ?? { days: new Map(), edits: 0, waiting: 0 };
       bursts.set(key, burst);
-      const item = this.items.find((i) => i.habit.id === habitId);
-      const before = item?.entries[date] ?? UNKNOWN;
+      const before = burst.days.get(date)?.shown ?? current ?? this.items.find((i) => i.habit.id === habitId)?.entries[date] ?? UNKNOWN;
+      const value = next(before);
+      const again = burst.days.has(date);
       const day = burst.days.get(date) ?? { shown: value, before, last: Promise.resolve() };
       burst.days.set(date, day);
       day.shown = value;
       burst.edits++;
       burst.waiting++;
-      if (item) item.entries[date] = value;
+      this.saving[habitId] = true;
+      this._showBurst(habitId);
       cache.touch(OVERVIEW);
       cache.touch(key);
 
-      const sent = day.last.then(() => (cache.session() === session ? send() : null));
+      const turn: Waiting = { send: () => send(value, again) };
+      const slot = `${key}/${date}`;
+      if (again && value !== UNKNOWN) waiting.set(slot, turn);
+      else waiting.delete(slot);
+      const sent = day.last.then(async () => {
+        if (waiting.get(slot) === turn) waiting.delete(slot);
+        const copied = await turn.copy;
+        if (copied) {
+          burst.answer = copied;
+          day.stored = copied.value;
+        }
+        return cache.session() === session ? send(value, again) : null;
+      });
       day.last = sent.catch(() => {});
       try {
         const answer = await sent;
@@ -175,29 +238,35 @@ export const useHabitsStore = defineStore("habits", {
       change ??= fromAnswers(burst);
       if (!change) {
         for (const day of burst.days.values()) day.shown = day.before;
-        const item = this.items.find((i) => i.habit.id === habitId);
-        if (item) keepShown(item);
+        this._showBurst(habitId);
         cache.touch(OVERVIEW);
       }
       bursts.delete(habitKey(habitId));
       if (change) this._applyChange(habitId, change);
+      this.saving[habitId] = false;
     },
 
-    async toggle(habitId: number, date: string) {
-      const item = this.items.find((i) => i.habit.id === habitId);
-      const guess = item?.entries[date] === 2 ? 0 : 2;
-      await this._edit(habitId, date, guess, () =>
-        apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}/toggle`, { method: "POST" }),
+    async toggle(habitId: number, date: string, current?: number) {
+      const { prefs, load } = usePreferences();
+      if (!prefs.value) await load();
+      await this._edit(
+        habitId,
+        date,
+        current,
+        (before) => nextToggleValue(before, prefs.value),
+        // Saving "no entry" as a value would delete the note of the day.
+        (value, again) =>
+          again && value !== UNKNOWN
+            ? putEntry(habitId, date, value)
+            : apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}/toggle`, {
+                method: "POST",
+                keepalive: true,
+              }),
       );
     },
 
-    async setValue(habitId: number, date: string, value: number, notes?: string) {
-      await this._edit(habitId, date, value, () =>
-        apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}`, {
-          method: "PUT",
-          body: { value, notes },
-        }),
-      );
+    async setValue(habitId: number, date: string, value: number, notes?: string, current?: number) {
+      await this._edit(habitId, date, current, () => value, () => putEntry(habitId, date, value, notes));
       const item = this.items.find((i) => i.habit.id === habitId);
       if (item && notes !== undefined) {
         if (notes) item.notes[date] = notes;

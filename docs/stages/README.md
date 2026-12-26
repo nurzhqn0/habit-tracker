@@ -59,12 +59,14 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 49 | The cross of a day with no entry is 1.39:1 in light mode and differs from "not done" (2.5:1) only in faintness. The owner chooses: darker crosses as in uHabits, or the "-" that number cells use. Same review | idea | |
 | 50 | A switch that is off is 1.21:1 against its card in light mode and 1.76:1 in dark, under the 3:1 of WCAG 1.4.11. Nuxt UI's default. Same review | idea | |
 | 51 | Habit cards: a second look for the Habits page, with a first-time chooser | done | [51-habit-cards.md](51-habit-cards.md) |
-| 52 | The habit page sends its edits past the handling the Habits page has, so on a slow network or after a failed save a day there can flicker or differ from what is saved | idea | |
+| 52 | The habit page handles quick, failed and lost edits as the Habits page does | done | [52-exact-taps.md](52-exact-taps.md) |
 | 53 | `cache-races.spec.ts` "previous session" waits a fixed 500 ms and can fail on a loaded machine | idea | |
-| 54 | With Skip days on, a tap on a done day shows "not done" and turns to "skipped" when the server answers, and a tap on a skipped day shows "done" and turns to "not done". The browser guesses the next state with two states (`stores/habits.ts`, `stores/room.ts`), the server uses `next_toggle_value`. Found by `screen-check`. | idea | |
+| 54 | A tap shows the state the server will save, with Skip days and Question marks on, on the Habits page, in rooms and on the habit page | done | [52-exact-taps.md](52-exact-taps.md) |
 | 55 | Create habit saves what the person did not mean: a target typed as `1,5` becomes 15 and `1.3` becomes 1.5, an emptied target and a reminder with every day off are accepted. Create stays grey without saying that the target is missing, and a tap outside the dialog drops what was typed. Found by `screen-check` | idea | |
 | 56 | When their data fails to load, Rooms says "No rooms yet" and Profile says "0 friends" and "No friends yet", with no error and no retry. Profile also says "0 friends" while loading. Settings stays blank. The Habits page does this right. Found by `screen-check` | idea | |
 | 57 | Deleting a habit shows nothing while the server works, and nothing at all when it fails: `onDelete` in `pages/app/habits/[id].vue` has no `catch`. Found by `screen-check` | idea | |
+| 58 | The account stays on UTC until the person opens Settings, the only page that copies the time zone of the device. After local midnight the habit page then shows yesterday as today and its history cannot mark the new day, while the Habits page already can. Reminders, scores and streaks use the same time zone | idea | |
+| 59 | A habit linked to a room: mark it on the Habits page and open the room before the save is answered, and the room keeps showing the old day until it is loaded again. Rooms also handle quick, failed and late edits less well than the Habits page | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Habit, EntryChange } from "~~/shared/types/habits";
-import { apiFetch } from "~/services/api/client";
+import { UNKNOWN, type Habit } from "~~/shared/types/habits";
 import { paletteColor } from "~/composables/usePalette";
+import { keepShown } from "~/stores/habits";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -28,7 +28,7 @@ const {
   targetRows,
   scoreBucket,
   barBucket,
-} = useHabitStats(`/habits/${habitId}`);
+} = useHabitStats(`/habits/${habitId}`, (entries) => keepShown(habitId, entries));
 const editOpen = ref(false);
 
 const color = computed(() => paletteColor(habit.value?.color ?? 8));
@@ -50,7 +50,11 @@ async function loadAll() {
   }
 }
 
-onMounted(loadAll);
+let firstLoad: Promise<void> | undefined;
+
+onMounted(() => {
+  firstLoad = loadAll();
+});
 
 function onSaved(saved?: Habit) {
   if (saved && data.value) Object.assign(data.value.habit, saved);
@@ -58,34 +62,39 @@ function onSaved(saved?: Habit) {
   loadAll();
 }
 
-function applyChange(change: EntryChange) {
-  if (data.value) data.value.heatmap.entries = change.entries;
-  touch();
-  store._applyChange(habitId, change);
-}
-
 const valueDate = ref<string | null>(null);
 const valueInput = ref("");
+
+const shownOn = (date: string): number => heatmap.value?.entries?.[date] ?? UNKNOWN;
+
+async function saveEntry(edit: Promise<void>) {
+  try {
+    await edit;
+  } catch {
+    toast.add({ title: "Could not save entry", color: "error" });
+  }
+}
+
+// An edit made on the Habits page can finish here, so the charts follow every save of the habit.
+watch(
+  () => store.saving[habitId],
+  async (saving) => {
+    if (saving !== false) return;
+    // A refresh discards the answer of the first load, and would leave nothing to show if it failed.
+    await firstLoad;
+    await refresh().catch(() => {});
+  },
+);
 
 async function onPickDay(date: string) {
   if (!habit.value) return;
   if (habit.value.type === 1) {
-    const stored = heatmap.value?.entries?.[date];
-    valueInput.value =
-      stored !== undefined && stored >= 0 ? String(stored / 1000) : "";
+    const stored = shownOn(date);
+    valueInput.value = stored >= 0 ? String(stored / 1000) : "";
     valueDate.value = date;
     return;
   }
-  try {
-    applyChange(
-      await apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}/toggle`, {
-        method: "POST",
-      }),
-    );
-    await refresh();
-  } catch {
-    toast.add({ title: "Could not save entry", color: "error" });
-  }
+  await saveEntry(store.toggle(habitId, date, shownOn(date)));
 }
 
 async function saveValue() {
@@ -93,17 +102,7 @@ async function saveValue() {
   const parsed = Number(valueInput.value);
   if (!date || !Number.isFinite(parsed) || parsed < 0) return;
   valueDate.value = null;
-  try {
-    applyChange(
-      await apiFetch<EntryChange>(`/habits/${habitId}/entries/${date}`, {
-        method: "PUT",
-        body: { value: Math.round(parsed * 1000) },
-      }),
-    );
-    await refresh();
-  } catch {
-    toast.add({ title: "Could not save entry", color: "error" });
-  }
+  await saveEntry(store.setValue(habitId, date, Math.round(parsed * 1000), undefined, shownOn(date)));
 }
 
 const deleteOpen = ref(false);
