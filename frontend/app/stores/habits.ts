@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import type { EntryChange, Habit, HabitForm, HabitOverviewItem } from "~~/shared/types/habits";
+import { UNKNOWN, type EntryChange, type Habit, type HabitForm, type HabitOverviewItem } from "~~/shared/types/habits";
 import { shiftDateKey } from "~/composables/useDates";
 import { apiFetch } from "~/services/api/client";
 
@@ -14,19 +14,28 @@ export type HabitItem = HabitOverviewItem & { hasFullHistory?: boolean };
 
 const OVERVIEW = "habits/overview";
 
-interface PendingDay {
-  shown: number;
-  lastServerValue: number | undefined;
+interface Burst {
+  days: Map<string, { shown: number; saved: number; last: Promise<unknown> }>;
+  edits: number;
   waiting: number;
 }
 
-interface EditQueue {
-  session: number;
-  last: Promise<unknown>;
-  days: Map<string, PendingDay>;
+const bursts = new Map<string, Burst>();
+
+/** Carries the session, so nothing left by one sign-in reaches the next. */
+const habitKey = (habitId: number) => `habit/${useCacheStore().session()}/${habitId}`;
+
+function keepShown(item: HabitItem) {
+  for (const [date, { shown }] of bursts.get(habitKey(item.habit.id))?.days ?? []) item.entries[date] = shown;
 }
 
-const editQueues = new Map<number, EditQueue>();
+async function readHabit(habitId: number) {
+  const { overview, history } = await apiFetch<{
+    overview: { score_today: number; streak: number };
+    history: { entries: Record<string, number> };
+  }>(`/habits/${habitId}/stats/all`);
+  return { score: overview.score_today, streak: overview.streak, entries: history.entries };
+}
 
 /** Keeps a cached habit detail page in step with an edit made on the grid. */
 function editStats(habitId: number, edit: (stats: CachedStats) => void) {
@@ -61,6 +70,7 @@ export const useHabitsStore = defineStore("habits", {
             () => apiFetch<HabitItem[]>("/habits/overview", { query: { from, to, sort: this.sort } }),
             (items) => {
               this.items = items;
+              this.items.forEach(keepShown);
               this.loading = false;
             },
           ));
@@ -74,76 +84,81 @@ export const useHabitsStore = defineStore("habits", {
 
     async loadHistory(habitId: number) {
       const cache = useCacheStore();
-      const session = cache.session();
-      const older = await apiFetch<{ date: string; value: number }[]>(`/habits/${habitId}/entries`, {
-        query: { from: "0001-01-01", to: shiftDateKey(this.from, -1) },
-      });
-      const item = this.items.find((i) => i.habit.id === habitId);
-      if (!item || item.hasFullHistory || cache.session() !== session) return;
-      item.entries = { ...Object.fromEntries(older.map((e) => [e.date, e.value])), ...item.entries };
-      item.hasFullHistory = true;
+      const missing = () => this.items.find((i) => i.habit.id === habitId && !i.hasFullHistory);
+      while (missing()) {
+        const unchanged = cache.mark(habitKey(habitId));
+        const older = await apiFetch<{ date: string; value: number }[]>(`/habits/${habitId}/entries`, {
+          query: { from: "0001-01-01", to: shiftDateKey(this.from, -1) },
+        });
+        const item = missing();
+        if (!item || !unchanged()) continue;
+        item.entries = { ...Object.fromEntries(older.map((e) => [e.date, e.value])), ...item.entries };
+        item.hasFullHistory = true;
+      }
     },
 
     async reload() {
       if (this.from && this.to) await this.loadOverview(this.from, this.to);
     },
 
-    _applyChange(habitId: number, change: EntryChange) {
+    _applyChange(habitId: number, change: Omit<EntryChange, "value">) {
       const item = this.items.find((i) => i.habit.id === habitId);
       if (!item) return;
       const cache = useCacheStore();
       item.score = change.score;
       item.streak = change.streak;
       item.entries = { ...change.entries };
-      const queue = editQueues.get(habitId);
-      if (queue?.session === cache.session()) {
-        for (const [date, { shown }] of queue.days) item.entries[date] = shown;
-      }
+      keepShown(item);
       item.hasFullHistory = true;
       cache.touch(OVERVIEW);
+      cache.touch(habitKey(habitId));
       editStats(habitId, (stats) => (stats.heatmap.entries = change.entries));
     },
 
     async _edit(habitId: number, date: string, value: number, send: () => Promise<EntryChange>) {
       const cache = useCacheStore();
       const session = cache.session();
-      let queue = editQueues.get(habitId);
-      if (queue?.session !== session) {
-        queue = { session, last: Promise.resolve(), days: new Map() };
-        editQueues.set(habitId, queue);
-      }
-      const { days } = queue;
-      const find = () => this.items.find((i) => i.habit.id === habitId);
-
-      const entries = find()?.entries;
-      const day = days.get(date) ?? { shown: value, lastServerValue: entries?.[date], waiting: 0 };
-      days.set(date, day);
+      const key = habitKey(habitId);
+      const burst: Burst = bursts.get(key) ?? { days: new Map(), edits: 0, waiting: 0 };
+      bursts.set(key, burst);
+      const item = this.items.find((i) => i.habit.id === habitId);
+      const saved = item?.entries[date] ?? UNKNOWN;
+      const day = burst.days.get(date) ?? { shown: value, saved, last: Promise.resolve() };
+      burst.days.set(date, day);
       day.shown = value;
-      day.waiting++;
-      if (entries) entries[date] = value;
+      burst.edits++;
+      burst.waiting++;
+      if (item) item.entries[date] = value;
       cache.touch(OVERVIEW);
+      cache.touch(key);
 
-      const sent = queue.last.then(() => (cache.session() === session ? send() : null));
-      queue.last = sent.catch(() => {});
-      let change: EntryChange | null;
+      const sent = day.last.then(() => (cache.session() === session ? send() : null));
+      day.last = sent.catch(() => {});
+      let answer: EntryChange | null = null;
       try {
-        change = await sent;
+        answer = await sent;
+        if (answer) day.saved = answer.entries[date] ?? UNKNOWN;
       } catch (error) {
-        if (cache.session() !== session) return;
-        if (--day.waiting === 0) {
-          days.delete(date);
-          const item = find();
-          if (item) {
-            if (day.lastServerValue === undefined) delete item.entries[date];
-            else item.entries[date] = day.lastServerValue;
-          }
-        }
-        throw error;
+        if (cache.session() === session) throw error;
+      } finally {
+        if (--burst.waiting === 0 && cache.session() === session) void this._settle(habitId, burst, answer);
       }
-      if (!change || cache.session() !== session) return;
-      day.lastServerValue = change.entries[date];
-      if (--day.waiting === 0) days.delete(date);
-      this._applyChange(habitId, change);
+    },
+
+    async _settle(habitId: number, burst: Burst, answer: EntryChange | null) {
+      const { edits } = burst;
+      // Overlapping answers can miss each other's changes, and a failed save may still have landed.
+      const change = edits === 1 && answer ? answer : await readHabit(habitId).catch(() => null);
+      const key = habitKey(habitId);
+      if (bursts.get(key) !== burst || burst.edits !== edits) return;
+      if (!change) {
+        for (const day of burst.days.values()) day.shown = day.saved;
+        const item = this.items.find((i) => i.habit.id === habitId);
+        if (item) keepShown(item);
+        useCacheStore().touch(OVERVIEW);
+      }
+      bursts.delete(key);
+      if (change) this._applyChange(habitId, change);
     },
 
     async toggle(habitId: number, date: string) {
@@ -177,6 +192,7 @@ export const useHabitsStore = defineStore("habits", {
       const saved = await apiFetch<Habit>(`/habits/${habitId}`, { method: "PATCH", body: form });
       const item = this.items.find((i) => i.habit.id === habitId);
       if (item) Object.assign(item.habit, saved);
+      useCacheStore().touch(habitKey(habitId));
       editStats(habitId, (stats) => Object.assign(stats.habit, saved));
       await this.reload();
       return saved;

@@ -77,8 +77,8 @@ const shape = computed(() =>
           variant="ghost"
           size="xl"
           aria-label="Next month"
-          :disabled="next > today"
-          @click="first = next"
+          :aria-disabled="next > today"
+          @click="first = next > today ? first : next"
         />
       </div>
 

@@ -19,7 +19,7 @@ Decided with the user on 2026-12-26.
 - **Calendar**: a month at a time, any past month, weeks starting on the user's first weekday, future days disabled. A tap toggles the day or opens the number field.
 - The Period picker shows only in the table view. Sort works in both.
 - Both views load the same 26 weeks, so switching or changing the period asks for nothing. Older days load when the calendar reaches them.
-- Edits to one habit are sent one after another. Without that, days marked in quick succession lost marks on a slow network, in the table as well.
+- Each edit is sent at once, and only a second edit of the same day waits for the first. Until a habit's edits are answered its days show what the person did, and if they overlapped or one failed the habit is read again from `GET /habits/{id}/stats/all`.
 - "Today" is read again when the app comes back to the front, because the Today button shows no date.
 - One column of cards on a phone, two or three on wider screens.
 - No new package or endpoint. `GET /habits/overview` and `GET /habits/{id}/entries` already take any date range.

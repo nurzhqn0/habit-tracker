@@ -399,3 +399,43 @@ test("older days that load late do not bring back a day cleared meanwhile", asyn
   const day = await showDay(await openCalendar(page, YES_NO), OLD_DAY);
   await expect(day).toHaveAccessibleName(/: no entry$/);
 });
+
+test("a very late answer with older days does not bring back a day cleared since", async ({ page }) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let fetched!: () => void;
+  const answered = new Promise<void>((resolve) => (fetched = resolve));
+  await page.route(/\/habits\/\d+\/entries\?/, async (route) => {
+    const response = await route.fetch();
+    fetched();
+    await released;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await showDay(await openCalendar(page, YES_NO), OLD_DAY);
+  await answered;
+  await page.keyboard.press("Escape");
+  await today(page, YES_NO).click();
+  await expect(card(page, YES_NO).getByText("3 days")).toBeVisible();
+  await (await showDay(await openCalendar(page, YES_NO), OLD_DAY)).click();
+  await expect.poll(() => entry(seed.yesNo, OLD_DAY)).toBe(0);
+  await page.keyboard.press("Escape");
+  const reloaded = page.waitForResponse(/\/habits\/overview/);
+  await page.getByRole("button", { name: "Sort" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "By name" }).click();
+  await reloaded;
+  release();
+  await page.waitForLoadState("networkidle");
+  const day = await showDay(await openCalendar(page, YES_NO), OLD_DAY);
+  await expect(day).toHaveAccessibleName(/: not done$/);
+});
+
+test("going forward to this month keeps the keyboard in the calendar", async ({ page }) => {
+  const calendar = await openCalendar(page, YES_NO);
+  await calendar.getByRole("button", { name: "Previous month" }).press("Enter");
+  const next = calendar.getByRole("button", { name: "Next month" });
+  await next.press("Enter");
+  await expect(next).toBeDisabled();
+  await expect(next).toBeFocused();
+  await next.press("Enter");
+  await expect(calendar.locator(`button[data-date="${dayKey(0)}"]`)).toBeVisible();
+});

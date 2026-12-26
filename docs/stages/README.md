@@ -59,7 +59,7 @@ Status values: `idea` (no spec yet), `ready` (spec complete, an agent may build 
 | 49 | The cross of a day with no entry is 1.39:1 in light mode and differs from "not done" (2.5:1) only in faintness. The owner chooses: darker crosses as in uHabits, or the "-" that number cells use. Same review | idea | |
 | 50 | A switch that is off is 1.21:1 against its card in light mode and 1.76:1 in dark, under the 3:1 of WCAG 1.4.11. Nuxt UI's default. Same review | idea | |
 | 51 | Habit cards: a second look for the Habits page, with a first-time chooser | done | [51-habit-cards.md](51-habit-cards.md) |
-| 52 | The habit page sends its edits outside the queue the Habits page uses, so days marked there in quick succession can still flicker or lose marks on a slow network | idea | |
+| 52 | The habit page sends its edits past the handling the Habits page has, so on a slow network or after a failed save a day there can flicker or differ from what is saved | idea | |
 | 53 | `cache-races.spec.ts` "previous session" waits a fixed 500 ms and can fail on a loaded machine | idea | |
 
 Order set by the user on 2026-12-03: 01, 02, then safety and ops, new features, bugs and polish, code quality.
