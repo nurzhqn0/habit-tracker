@@ -4,7 +4,9 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import type { Habit, HabitOverviewItem } from "~~/shared/types/habits";
 import {
   lastNDateKeys,
+  shiftDateKey,
   todayKey,
+  weekColumns,
   weekdayShort,
   dayOfMonth,
 } from "~/composables/useDates";
@@ -17,15 +19,52 @@ const auth = useAuthStore();
 const store = useHabitsStore();
 const toast = useToast();
 
-const { prefs, load: loadPrefs } = usePreferences();
+const { prefs, load: loadPrefs, save: savePrefs } = usePreferences();
+const prefsFailed = ref(false);
+const viewReady = computed(() => prefs.value !== null || prefsFailed.value);
+const pickedThisVisit = ref<"table" | "cards" | null>(null);
+const view = computed(() => pickedThisVisit.value ?? prefs.value?.habits_view ?? "table");
+const choosing = computed(() => prefs.value?.habits_view === null && pickedThisVisit.value === null);
+
+async function pickView(next: "table" | "cards") {
+  pickedThisVisit.value = next;
+  try {
+    await savePrefs({ habits_view: next });
+  } catch {
+    toast.add({ title: "Could not save your view", color: "error" });
+  }
+}
+
 const period = ref<"week" | "month">("week");
 const periodItems = [
   { label: "Week", value: "week" },
   { label: "Month", value: "month" },
 ];
 const dayCount = computed(() => (period.value === "week" ? 7 : 31));
-const days = computed(() => lastNDateKeys(dayCount.value)); // newest first
-const today = todayKey();
+const today = ref(todayKey());
+const days = computed(() => lastNDateKeys(dayCount.value, today.value)); // newest first
+const firstWeekday = computed(() => prefs.value?.first_weekday ?? 0);
+const LOADED_WEEKS = 26;
+const cardDates = computed(() => weekColumns(today.value, firstWeekday.value, LOADED_WEEKS).flat());
+
+function syncToday() {
+  today.value = todayKey();
+}
+onMounted(() => document.addEventListener("visibilitychange", syncToday));
+onUnmounted(() => document.removeEventListener("visibilitychange", syncToday));
+
+const listTop = useState("habits-list-top", () => 0);
+const listScroller = () => document.querySelector('[id^="dashboard-panel-"] [data-slot="body"]');
+onBeforeRouteLeave((to) => {
+  listTop.value = to.path.startsWith("/app/habits/") ? (listScroller()?.scrollTop ?? 0) : 0;
+});
+onMounted(async () => {
+  await nextTick();
+  listScroller()?.scrollTo({ top: listTop.value });
+});
+
+const calendarHabit = ref<number | null>(null);
+const calendarItem = computed(() => store.items.find((i) => i.habit.id === calendarHabit.value));
 
 const formOpen = ref(false);
 const editing = ref<Habit | undefined>();
@@ -45,10 +84,9 @@ async function confirmDelete() {
 const loadFailed = ref(false);
 
 async function load() {
-  const range = days.value;
   loadFailed.value = false;
   try {
-    await store.loadOverview(range[range.length - 1]!, range[0]!);
+    await store.loadOverview(shiftDateKey(today.value, 1 - LOADED_WEEKS * 7), today.value);
   } catch (error) {
     loadFailed.value = true;
     throw error;
@@ -56,8 +94,11 @@ async function load() {
 }
 
 async function fetchAppData() {
+  prefsFailed.value = false;
   await Promise.all([
-    loadPrefs(),
+    loadPrefs().then((loaded) => {
+      prefsFailed.value = loaded === null;
+    }),
     load().catch(() =>
       toast.add({ title: "Could not load habits", color: "error" }),
     ),
@@ -71,11 +112,14 @@ onMounted(() => {
 watch(
   () => auth.isLoggedIn,
   (loggedIn) => {
+    pickedThisVisit.value = null;
+    calendarHabit.value = null;
     if (loggedIn) fetchAppData();
   },
 );
 
-watch(period, () => {
+watch(today, () => {
+  if (!auth.isLoggedIn) return;
   load().catch(() =>
     toast.add({ title: "Could not load habits", color: "error" }),
   );
@@ -179,12 +223,37 @@ async function onDragEnd() {
         </template>
         <template #right>
           <template v-if="auth.isLoggedIn && (store.loading || store.items.length)">
-            <USelect
-              v-model="period"
-              :items="periodItems"
-              class="w-24"
-              aria-label="Period"
-            />
+            <template v-if="viewReady">
+              <UDropdownMenu v-if="view === 'cards'" :items="sortItems">
+                <UButton
+                  icon="i-lucide-arrow-up-down"
+                  label="Sort"
+                  color="neutral"
+                  variant="ghost"
+                  aria-label="Sort"
+                  class="max-sm:px-1.5"
+                  :ui="{ label: 'hidden sm:inline' }"
+                />
+              </UDropdownMenu>
+              <USelect
+                v-else
+                v-model="period"
+                :items="periodItems"
+                class="w-24"
+                aria-label="Period"
+              />
+              <UButton
+                :icon="view === 'cards' ? 'i-lucide-table-2' : 'i-lucide-layout-grid'"
+                :label="view === 'cards' ? 'Table' : 'Cards'"
+                color="neutral"
+                variant="ghost"
+                :aria-label="view === 'cards' ? 'Switch to table' : 'Switch to cards'"
+                :title="view === 'cards' ? 'Switch to table' : 'Switch to cards'"
+                class="max-sm:px-1.5"
+                :ui="{ label: 'hidden sm:inline' }"
+                @click="pickView(view === 'cards' ? 'table' : 'cards')"
+              />
+            </template>
             <ExportMenu path="/export/report/xlsx" />
             <UButton
               icon="i-lucide-plus"
@@ -216,7 +285,7 @@ async function onDragEnd() {
         <AuthTelegramLoginButton />
       </div>
 
-      <div v-else-if="store.loading" class="flex justify-center py-16">
+      <div v-else-if="store.loading || !viewReady" class="flex justify-center py-16">
         <UIcon
           name="i-lucide-loader-circle"
           class="text-muted size-6 animate-spin"
@@ -246,6 +315,20 @@ async function onDragEnd() {
           @click="openCreate"
         />
       </div>
+
+      <ul v-else-if="view === 'cards'" class="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+        <HabitCard
+          v-for="item in store.items"
+          :key="item.habit.id"
+          :item="item"
+          :dates="cardDates"
+          :today="today"
+          :show-question-marks="prefs?.show_question_marks ?? false"
+          @toggle="onToggle(item, today)"
+          @save="(value) => onSetValue(item, today, value)"
+          @calendar="calendarHabit = item.habit.id"
+        />
+      </ul>
 
       <div v-else class="flex w-full items-start">
         <!-- LEFT COLUMN -->
@@ -303,30 +386,7 @@ async function onDragEnd() {
                     >
                       {{ item.habit.name }}
                     </p>
-                    <div class="text-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
-                      <span
-                        v-if="item.streak >= 1"
-                        class="flex shrink-0 items-center gap-0.5 whitespace-nowrap"
-                      >
-                        <UIcon name="i-lucide-flame" class="size-3 text-warning-500 dark:text-warning" />
-                        {{ formatStreak(item.streak, item.habit) }}
-                      </span>
-                      <span
-                        v-if="item.habit.type === 1"
-                        class="shrink-0 whitespace-nowrap"
-                      >
-                        {{ item.habit.target_type === 0 ? "≥" : "≤" }}
-                        {{ item.habit.target_value }} {{ item.habit.unit }}
-                      </span>
-                      <span
-                        v-if="item.habit.is_linked"
-                        class="text-primary flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium"
-                        title="Attached to room habit"
-                      >
-                        <UIcon name="i-lucide-link-2" class="size-3" />
-                        <span>Room</span>
-                      </span>
-                    </div>
+                    <HabitMeta :item="item" class="mt-0.5" />
                   </div>
                 </NuxtLink>
               </div>
@@ -392,6 +452,19 @@ async function onDragEnd() {
           </div>
         </div>
       </div>
+
+      <HabitCalendarModal
+        v-if="calendarItem"
+        :key="calendarItem.habit.id"
+        :item="calendarItem"
+        :today="today"
+        :first-weekday="firstWeekday"
+        @toggle="(date) => onToggle(calendarItem!, date)"
+        @save="(date, value) => onSetValue(calendarItem!, date, value)"
+        @closed="calendarHabit = null"
+      />
+
+      <HabitViewChooser :open="choosing" @pick="pickView" />
 
       <HabitFormModal v-model:open="formOpen" :habit="editing" />
 

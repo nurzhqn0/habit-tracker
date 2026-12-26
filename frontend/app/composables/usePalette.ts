@@ -15,13 +15,22 @@ export function paletteText(color: string): string {
   return `color-mix(in oklab, ${color} 55%, var(--ui-text-highlighted))`;
 }
 
-/** Black or white text for a solid palette color, whichever contrasts more. */
-export function textOn(hex: string): "#000" | "#fff" {
+function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const luminance = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** Black or white text for a solid palette color, whichever contrasts more. */
+export function textOn(hex: string): "#000" | "#fff" {
   // Black wins when (L + 0.05) / 0.05 exceeds 1.05 / (L + 0.05).
-  return (luminance + 0.05) ** 2 > 0.05 * 1.05 ? "#000" : "#fff";
+  return (luminance(hex) + 0.05) ** 2 > 0.05 * 1.05 ? "#000" : "#fff";
+}
+
+const SINKS_INTO_DARK_CARD = 0.075;
+
+export function liftDark(color: string, fill: string): string {
+  return luminance(color) < SINKS_INTO_DARK_CARD ? `color-mix(in srgb, ${fill}, white var(--dot-lift, 0%))` : fill;
 }

@@ -135,6 +135,20 @@ async def test_preferences_roundtrip(client):
     assert body["theme"] == "dark"
 
 
+async def test_preferences_habits_view(client):
+    headers = bearer(await login(client, 1009))
+    assert (await client.get("/me/preferences", headers=headers)).json()["habits_view"] is None
+
+    for view in ("cards", "table"):
+        saved = await client.patch("/me/preferences", json={"habits_view": view}, headers=headers)
+        assert saved.status_code == 200
+        assert (await client.get("/me/preferences", headers=headers)).json()["habits_view"] == view
+
+    rejected = await client.patch("/me/preferences", json={"habits_view": "list"}, headers=headers)
+    assert rejected.status_code == 422
+    assert (await client.get("/me/preferences", headers=headers)).json()["habits_view"] == "table"
+
+
 async def test_test_login_disabled_outside_test_mode(client):
     response = await client.post("/auth/test-login")
     assert response.status_code == 404

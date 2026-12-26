@@ -134,8 +134,31 @@ const inviteResults = ["not_linked", "not_registered", "already_member", "sent"]
   }),
 );
 
+const habitsView = (view: "cards" | null): Screen["mock"] => [
+  /\/api\/v1\/me\/preferences$/,
+  async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), habits_view: view } });
+  },
+];
+const habitCard = (page: Page) => page.getByTestId("habit-card").filter({ hasText: "Screens pages" });
+
 const SCREENS: Screen[] = [
   { name: "habits", path: () => "/app", ready: (p) => p.getByTestId("habit-row").filter({ hasText: "Screens pages" }) },
+  { name: "habit cards", path: () => "/app", mock: habitsView("cards"), ready: habitCard },
+  {
+    name: "habit calendar",
+    path: () => "/app",
+    mock: habitsView("cards"),
+    open: (p) => habitCard(p).getByRole("button", { name: /calendar/i }).click(),
+    ready: (p) => p.getByRole("dialog", { name: "Screens pages" }),
+  },
+  {
+    name: "habits view chooser",
+    path: () => "/app",
+    mock: habitsView(null),
+    ready: (p) => p.getByRole("dialog", { name: "Choose your habits view" }),
+  },
   {
     name: "create habit",
     path: () => "/app",

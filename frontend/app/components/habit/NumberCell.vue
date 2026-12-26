@@ -5,6 +5,8 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignif
 <script setup lang="ts">
 import { paletteText } from "~/composables/usePalette";
 
+defineOptions({ inheritAttrs: false });
+
 const props = defineProps<{
   value: number | undefined; // stored x1000
   name: string;
@@ -14,6 +16,7 @@ const props = defineProps<{
   color: string;
   unit: string;
   readonly?: boolean;
+  instantClose?: boolean;
 }>();
 
 const emit = defineEmits<{ save: [value: number] }>();
@@ -62,7 +65,11 @@ function save() {
   >
     {{ label }}
   </div>
-  <UPopover v-else v-model:open="open">
+  <UPopover
+    v-else
+    v-model:open="open"
+    :ui="instantClose ? { content: 'data-[state=closed]:animate-none' } : undefined"
+  >
     <button
       type="button"
       class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[11px] tracking-tight whitespace-nowrap tabular-nums transition hover:bg-elevated"
@@ -70,9 +77,10 @@ function save() {
       :style="reached ? { color: paletteText(color) } : {}"
       :title="title"
       :aria-label="ariaLabel"
+      v-bind="$attrs"
       @click="openPopover"
     >
-      {{ label }}
+      <slot :label="label">{{ label }}</slot>
     </button>
 
     <template #content>

@@ -23,5 +23,6 @@ export interface Preferences {
   timezone: string;
   reminders_enabled: boolean;
   room_notifications: boolean;
+  habits_view: "table" | "cards" | null;
 }
 

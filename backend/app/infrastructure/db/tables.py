@@ -80,6 +80,7 @@ class UserPreferencesRow(Base):
     timezone: Mapped[str] = mapped_column(Text, default="UTC")
     reminders_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     room_notifications: Mapped[bool] = mapped_column(Boolean, default=True)
+    habits_view: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
 
 
 class RefreshTokenRow(Base):

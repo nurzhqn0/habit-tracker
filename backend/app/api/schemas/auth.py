@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, model_validator
 
 
@@ -51,6 +53,7 @@ class PreferencesOut(BaseModel):
     timezone: str
     reminders_enabled: bool
     room_notifications: bool
+    habits_view: Literal["table", "cards"] | None
 
 
 class PreferencesPatch(BaseModel):
@@ -61,3 +64,4 @@ class PreferencesPatch(BaseModel):
     timezone: str | None = None
     reminders_enabled: bool | None = None
     room_notifications: bool | None = None
+    habits_view: Literal["table", "cards"] | None = None

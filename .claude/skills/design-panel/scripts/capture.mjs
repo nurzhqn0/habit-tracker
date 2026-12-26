@@ -21,6 +21,15 @@ mkdirSync(out, { recursive: true });
 const stats = (page) => page.getByText("Best streaks");
 const ALL_SCREENS = [
   { name: "habits", path: () => "/app", ready: (p) => p.getByTestId("habit-row").first() },
+  { name: "habit-cards", view: "cards", path: () => "/app", ready: (p) => p.getByTestId("habit-card").first() },
+  {
+    name: "habit-calendar",
+    view: "cards",
+    path: () => "/app",
+    open: (p) => p.getByRole("button", { name: /^Open calendar/ }).first().click(),
+    ready: (p) => p.getByRole("button", { name: "Previous month" }),
+  },
+  { name: "view-chooser", view: null, path: () => "/app", ready: (p) => p.getByRole("dialog", { name: "Choose your habits view" }) },
   {
     name: "create-habit",
     path: () => "/app",
@@ -80,6 +89,7 @@ async function seed(page) {
     return response.status === 204 ? null : response.json();
   };
 
+  await api("PATCH", "/me/preferences", { habits_view: "table" });
   let habits = await api("GET", "/habits");
   if (!habits.length) {
     const base = { type: 0, freq_num: 1, freq_den: 1, target_type: 0, target_value: 0, unit: "", question: "" };
@@ -118,8 +128,15 @@ async function capture({ theme, widths, scanPort }, ids) {
   const page = await context.newPage();
   const problems = [];
   await login(page);
+  let view;
+  // The jobs share one user, so the view is set in each browser and not on the server.
+  await page.route("**/me/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), habits_view: view } });
+  });
 
   for (const screen of SCREENS) {
+    view = screen.view === undefined ? "table" : screen.view;
     try {
       for (const width of widths) {
         const height = WIDTHS[width];
