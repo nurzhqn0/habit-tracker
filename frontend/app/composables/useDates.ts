@@ -21,6 +21,18 @@ export function lastNDateKeys(count: number, end: string = todayKey()): string[]
   return Array.from({ length: count }, (_, i) => shiftDateKey(end, -i));
 }
 
+export function weekPosition(key: string, firstWeekday: number): number {
+  const [y, m, d] = key.split("-").map(Number);
+  return (new Date(y!, m! - 1, d!).getDay() + 6 - firstWeekday) % 7;
+}
+
+export function weekColumns(end: string, firstWeekday: number, count: number): string[][] {
+  const start = shiftDateKey(end, -weekPosition(end, firstWeekday) - 7 * (count - 1));
+  return Array.from({ length: count }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => shiftDateKey(start, week * 7 + day)),
+  );
+}
+
 export function weekdayShort(key: string): string {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: "short" });

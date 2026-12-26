@@ -50,6 +50,8 @@ const display = computed(() => {
     :class="readonly ? '' : 'transition hover:bg-elevated active:scale-90'"
     @click="onToggle"
   >
-    <UIcon :name="display.icon" class="size-5" :class="display.cls" :style="display.style" />
+    <slot>
+      <UIcon :name="display.icon" class="size-5" :class="display.cls" :style="display.style" />
+    </slot>
   </component>
 </template>

@@ -2,8 +2,6 @@ import { expect, type Page } from "@playwright/test";
 
 const API = "http://localhost:8210/api/v1";
 
-/** Every test signs in as the same user, so the view is set first. Otherwise the first-time
- *  chooser, or a view that an earlier test left behind, would decide what the page shows. */
 async function setHabitsView(view: "table" | "cards") {
   const signIn = await fetch(`${API}/auth/test-login`, { method: "POST" });
   const { access_token } = await signIn.json();

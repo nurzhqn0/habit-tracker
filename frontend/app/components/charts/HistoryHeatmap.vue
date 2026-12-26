@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { NO, SKIP, YES_AUTO, YES_MANUAL } from "~~/shared/types/habits";
-import { shiftDateKey, weekdayShort, dayOfMonth } from "~/composables/useDates";
-import { textOn } from "~/composables/usePalette";
+import { NO, SKIP, YES_AUTO } from "~~/shared/types/habits";
+import { weekColumns, weekdayShort, dayOfMonth } from "~/composables/useDates";
 
 const props = defineProps<{
   data: {
@@ -25,25 +24,11 @@ const CELL = 28; // px, matches size-7
 const GAP = 4; // px, matches gap-1
 const COL = CELL + GAP;
 
-// Grid: one column per week, rows ordered by first_weekday, ending at today.
 const columns = computed(() => {
   const { today, first_weekday } = props.data;
-  const [year, month, day] = today.split("-").map(Number);
-  const todayDate = new Date(year!, month! - 1, day!);
-  const weekdayIndex = (todayDate.getDay() + 6) % 7; // Mon=0
-  const offsetToWeekEnd = ((first_weekday + 6) % 7) - weekdayIndex; // days until last cell of current week
-  const lastCell = shiftDateKey(today, ((offsetToWeekEnd % 7) + 7) % 7);
-
-  const result: { date: string; future: boolean }[][] = [];
-  for (let w = weekCount.value - 1; w >= 0; w--) {
-    const column: { date: string; future: boolean }[] = [];
-    for (let d = 6; d >= 0; d--) {
-      const date = shiftDateKey(lastCell, -(w * 7 + d));
-      column.push({ date, future: date > today });
-    }
-    result.push(column);
-  }
-  return result;
+  return weekColumns(today, first_weekday, weekCount.value).map((week) =>
+    week.map((date) => ({ date, future: date > today })),
+  );
 });
 
 const weekdayLabels = computed(() => columns.value[0]?.map((c) => weekdayShort(c.date)) ?? []);
@@ -54,35 +39,11 @@ function cellStyle(date: string, future: boolean): Record<string, string> {
     date === props.data.today
       ? { boxShadow: `0 0 0 1px var(--ui-bg), 0 0 0 3px ${props.color}` }
       : {};
-  const value = props.data.entries[date];
-  const empty = { backgroundColor: "var(--ui-bg-elevated)", color: "var(--ui-text-toned)", ...halo };
-  const solid = { backgroundColor: props.color, color: textOn(props.color), ...halo };
-  const tint = (percent: number) => ({
-    backgroundColor: `color-mix(in srgb, ${props.color} ${percent}%, transparent)`,
-    color: "var(--ui-text-highlighted)",
-    ...halo,
-  });
-  if (value === undefined) return empty;
-
-  if (props.data.type === 1) {
-    if (value === SKIP || value < 0) return empty;
-    const target = props.data.target_value * 1000;
-    const ratio = target > 0 ? Math.min(1, value / target) : value > 0 ? 1 : 0;
-    const strength = props.data.target_type === 1 ? (value <= target ? 1 : 0.25) : ratio;
-    if (strength <= 0) return empty;
-    return strength >= 1 ? solid : tint(Math.round(20 + 35 * strength));
-  }
-
-  switch (value) {
-    case YES_MANUAL:
-      return solid;
-    case YES_AUTO:
-      return tint(45);
-    case SKIP:
-      return tint(18);
-    default:
-      return empty;
-  }
+  const fill = dayFill(props.data.entries[date], props.data, props.color) ?? {
+    backgroundColor: "var(--ui-bg-elevated)",
+    color: "var(--ui-text-toned)",
+  };
+  return { ...fill, ...halo };
 }
 
 function cellLabel(date: string, future: boolean): string {

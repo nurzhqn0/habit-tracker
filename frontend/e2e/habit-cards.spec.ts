@@ -26,6 +26,7 @@ async function api(method: string, path: string, data?: unknown) {
 test.beforeEach(async ({ page }) => {
   await login(page, "cards");
   seed.token = (await page.context().cookies()).find((c) => c.name === "hf_access")!.value;
+  await api("PATCH", "/me/preferences", { show_question_marks: false });
   const habit = { type: 0, color: 11, freq_num: 1, freq_den: 1, target_type: 0, target_value: 0, unit: "" };
   seed.yesNo = (await api("POST", "/habits", { ...habit, name: YES_NO, description: "Ten minutes" })).id;
   seed.measured = (
@@ -75,7 +76,6 @@ async function showDay(calendar: Locator, ago: number) {
   return day;
 }
 
-/** Answers as for someone who was never asked, until a view is saved. */
 async function neverAsked(page: Page) {
   let asked = false;
   await page.route(/\/me\/preferences$/, async (route) => {
@@ -240,7 +240,7 @@ test("a day that could not be saved goes back and says so", async ({ page }) => 
 
 test("cards stack on a phone and sit side by side on a wide screen", async ({ page }) => {
   const tops = async () => {
-    const boxes = await Promise.all([YES_NO, MEASURED].map((name) => card(page, name).boundingBox()));
+    const boxes = await Promise.all([0, 1].map((i) => page.getByTestId("habit-card").nth(i).boundingBox()));
     return boxes.map((box) => box!.y);
   };
   await expect(card(page, MEASURED)).toBeVisible();
@@ -248,4 +248,154 @@ test("cards stack on a phone and sit side by side on a wide screen", async ({ pa
   expect(second).toBeGreaterThan(first!);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(async () => ([first, second] = await tops())[0] === second).toBe(true);
+});
+
+test("a saved choice of cards never shows the table first", async ({ page }) => {
+  await page.route(/\/me\/preferences$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fallback();
+  });
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="habit-row"]')) (window as any).sawTable = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(card(page, YES_NO)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).sawTable)).toBeUndefined();
+});
+
+test("switching views and periods needs no new request", async ({ page }) => {
+  await api("PATCH", "/me/preferences", { habits_view: "table" });
+  await page.reload();
+  await expect(row(page, YES_NO)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/habits/")) requests.push(request.url());
+  });
+  await page.getByRole("combobox", { name: "Period" }).click();
+  await page.getByRole("option", { name: "Month" }).click();
+  await expect(page.getByTestId("date-header")).toHaveCount(31);
+  await page.getByRole("button", { name: "Switch to cards" }).click();
+  await expect(card(page, YES_NO)).toBeVisible();
+  expect(await color(dot(page, YES_NO, 170))).toBe(await color(dot(page, YES_NO, 1)));
+  await page.waitForLoadState("networkidle");
+  expect(requests).toEqual([]);
+});
+
+test("a tap made while the list reloads is not undone by the late answer", async ({ page }) => {
+  await expect(card(page, YES_NO)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let fetched!: () => void;
+  const answered = new Promise<void>((resolve) => (fetched = resolve));
+  await page.route(
+    /\/habits\/overview/,
+    async (route) => {
+      const response = await route.fetch();
+      fetched();
+      await released;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Sort" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "By name" }).click();
+  await answered;
+  await today(page, YES_NO).click();
+  await expect.poll(() => entry(seed.yesNo, 0)).toBe(2);
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(today(page, YES_NO)).toHaveAccessibleName(/: done$/);
+});
+
+test("Today shows a check to tap, and says when a day was marked not done", async ({ page }) => {
+  const icon = (name: string) => today(page, YES_NO).locator(`[class*="${name}"]`);
+  await expect(icon("lucide:check").or(icon("lucide-check"))).toBeVisible();
+  await today(page, YES_NO).click();
+  await expect(today(page, YES_NO)).toHaveAccessibleName(/: done$/);
+  await today(page, YES_NO).click();
+  await expect(today(page, YES_NO)).toHaveAccessibleName(/: not done$/);
+  await expect(icon("lucide:x").or(icon("lucide-x"))).toBeVisible();
+});
+
+test("the calendar names days that cannot be tapped", async ({ page }) => {
+  const calendar = await openCalendar(page, YES_NO);
+  const names = await calendar.locator("button[data-date]").evaluateAll((days) =>
+    days.map((day) => ({ date: (day as HTMLElement).dataset.date!, name: day.getAttribute("aria-label") ?? "" })),
+  );
+  for (const { date, name } of names) expect(name).toContain(`${YES_NO}, ${date}`);
+});
+
+test("the next person to sign in is asked again", async ({ page }) => {
+  await page.getByRole("button", { name: "Switch to table" }).click();
+  await expect(row(page, YES_NO)).toBeVisible();
+  await page.evaluate(() => (window as any).useNuxtApp().$pinia._s.get("auth").logout());
+  await expect(page.getByText("Sign in to HabitFlow")).toBeVisible();
+  await neverAsked(page);
+  await page.getByRole("button", { name: /Dev login/ }).click();
+  await expect(chooser(page)).toBeVisible();
+});
+
+test("days marked quickly one after another all stay marked", async ({ page }) => {
+  let calls = 0;
+  await page.route(/\/toggle$/, async (route) => {
+    const wait = calls++ === 0 ? 1200 : 100;
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await route.fulfill({ response });
+  });
+  const calendar = await openCalendar(page, YES_NO);
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  const days = calendar.locator("button[data-date]");
+  const picked = await days.evaluateAll((all) =>
+    all.filter((day) => / no entry$/.test(day.getAttribute("aria-label")!)).slice(0, 3).map((day) => (day as HTMLElement).dataset.date!),
+  );
+  await page.evaluate((dates) => {
+    const lost: string[] = ((window as any).lostMarks = []);
+    const marked = new Set<string>();
+    new MutationObserver(() => {
+      for (const date of dates) {
+        const label = document.querySelector(`[role=dialog] button[data-date="${date}"]`)?.getAttribute("aria-label") ?? "";
+        if (/: done$/.test(label)) marked.add(date);
+        else if (marked.has(date)) lost.push(label);
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  }, picked);
+  for (const date of picked) await calendar.locator(`button[data-date="${date}"]`).click();
+  await expect.poll(async () => {
+    const saved = await api("GET", `/habits/${seed.yesNo}/entries?from=${picked[0]}&to=${picked[2]}`);
+    return saved.filter((e: { value: number }) => e.value === 2).length;
+  }).toBe(3);
+  await page.waitForTimeout(1500);
+  for (const date of picked) {
+    await expect(calendar.locator(`button[data-date="${date}"]`)).toHaveAccessibleName(/: done$/);
+  }
+  expect(await page.evaluate(() => (window as any).lostMarks)).toEqual([]);
+});
+
+test("older days that load late do not bring back a day cleared meanwhile", async ({ page }) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let fetched!: () => void;
+  const answered = new Promise<void>((resolve) => (fetched = resolve));
+  await page.route(/\/habits\/\d+\/entries\?/, async (route) => {
+    const response = await route.fetch();
+    fetched();
+    await released;
+    await route.fulfill({ response });
+  });
+  await showDay(await openCalendar(page, YES_NO), OLD_DAY);
+  await answered;
+  await api("DELETE", `/habits/${seed.yesNo}/entries/${dayKey(OLD_DAY)}`);
+  await page.keyboard.press("Escape");
+  await today(page, YES_NO).click();
+  await expect.poll(() => entry(seed.yesNo, 0)).toBe(2);
+  await expect(card(page, YES_NO).getByText("3 days")).toBeVisible();
+  release();
+  await page.waitForLoadState("networkidle");
+  const day = await showDay(await openCalendar(page, YES_NO), OLD_DAY);
+  await expect(day).toHaveAccessibleName(/: no entry$/);
 });
