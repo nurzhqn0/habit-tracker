@@ -347,7 +347,9 @@ test("with skip days on, a habit page opened directly shows skipped at once", as
   await past(page, 1).click();
   await sleep(200);
   await expect(past(page, 1)).toHaveAccessibleName(/: skipped$/, { timeout: 100 });
+  const answered = page.waitForResponse(/\/toggle$/);
   release();
+  await answered;
   await expect.poll(() => saved(1)).toBe(3);
 });
 
