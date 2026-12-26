@@ -30,8 +30,7 @@ async function start(page: Page, freq_den: number, skip_days_enabled = false) {
   await page.waitForLoadState("networkidle");
 }
 
-test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+test.afterEach(async () => {
   await api("PATCH", "/me/preferences", { skip_days_enabled: false, show_question_marks: false });
   await api("DELETE", `/habits/${seed.id}`);
   if (seed.room) await api("DELETE", `/rooms/${seed.room}`);
@@ -92,7 +91,7 @@ test("a failed save after a good one shows what the server has", async ({ page }
   await cell(page, 1).click();
   await cell(page, 0).click();
   await expect(page.getByText("Could not save entry").first()).toBeVisible();
-  expect(await saved(0)).toBe(1);
+  await expect.poll(() => saved(0)).toBe(1);
   await expect(cell(page, 1)).toHaveAccessibleName(/: done$/);
   await expect(cell(page, 0)).toHaveAccessibleName(/: done automatically$/);
 });
@@ -348,7 +347,9 @@ test("with skip days on, a habit page opened directly shows skipped at once", as
   await past(page, 1).click();
   await sleep(200);
   await expect(past(page, 1)).toHaveAccessibleName(/: skipped$/, { timeout: 100 });
+  const answered = page.waitForResponse(/\/toggle$/);
   release();
+  await answered;
   await expect.poll(() => saved(1)).toBe(3);
 });
 
