@@ -439,3 +439,47 @@ test("going forward to this month keeps the keyboard in the calendar", async ({ 
   await next.press("Enter");
   await expect(calendar.locator(`button[data-date="${dayKey(0)}"]`)).toBeVisible();
 });
+
+test("coming back from a habit lands on the same card", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 420 });
+  const link = card(page, MEASURED).getByRole("link");
+  const list = page.locator('[id^="dashboard-panel-"] [data-slot="body"]');
+  await expect(link).toBeVisible();
+  await list.evaluate((el) => el.scrollTo({ top: 60 }));
+  await link.hover();
+  const before = await list.evaluate((el) => el.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await link.click();
+  await expect(page.getByText("Best streaks")).toBeVisible();
+  await page.goBack();
+  await expect(card(page, MEASURED)).toBeVisible();
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(before);
+});
+
+test("older days asked for before midnight leave no gap after it", async ({ page }) => {
+  await api("PUT", `/habits/${seed.yesNo}/entries/${dayKey(181)}`, { value: 2 });
+  await page.clock.install({ time: new Date(`${dayKey(0)}T23:59:30Z`) });
+  await page.reload();
+  await expect(card(page, YES_NO)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/entries\?/, async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const asked = page.waitForRequest(/\/entries\?/);
+  const calendar = await openCalendar(page, YES_NO);
+  const day = await showDay(calendar, 181);
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  await asked;
+  await calendar.getByRole("button", { name: "Next month" }).click();
+  const reloaded = page.waitForResponse(/\/habits\/overview/);
+  await page.clock.fastForward(60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await reloaded;
+  await page.waitForTimeout(300);
+  release();
+  await expect(day).toHaveAccessibleName(/: done$/);
+});

@@ -53,6 +53,16 @@ function syncToday() {
 onMounted(() => document.addEventListener("visibilitychange", syncToday));
 onUnmounted(() => document.removeEventListener("visibilitychange", syncToday));
 
+const listTop = useState("habits-list-top", () => 0);
+const listScroller = () => document.querySelector('[id^="dashboard-panel-"] [data-slot="body"]');
+onBeforeRouteLeave((to) => {
+  listTop.value = to.path.startsWith("/app/habits/") ? (listScroller()?.scrollTop ?? 0) : 0;
+});
+onMounted(async () => {
+  await nextTick();
+  listScroller()?.scrollTo({ top: listTop.value });
+});
+
 const calendarHabit = ref<number | null>(null);
 const calendarItem = computed(() => store.items.find((i) => i.habit.id === calendarHabit.value));
 

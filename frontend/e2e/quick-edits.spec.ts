@@ -132,3 +132,73 @@ test("sorting keeps a mark whose save is still on its way", async ({ page }) => 
   await page.waitForLoadState("networkidle");
   await expect(cell(page, 1)).toHaveAccessibleName(/: done$/);
 });
+
+test("saves that worked show in full when only the read after them fails", async ({ page }) => {
+  await start(page, 7);
+  for (const ago of [1, 0]) await api("PUT", `/habits/${seed.id}/entries/${dayKey(ago)}`, { value: 2 });
+  await page.reload();
+  await expect(cell(page, 0)).toHaveAccessibleName(/: done$/);
+  await page.waitForLoadState("networkidle");
+  await answerSlowly(page, 500);
+  await page.route(/\/stats\/all/, (route) => route.fulfill({ status: 502, json: {} }));
+  for (const ago of [1, 0]) await cell(page, ago).click();
+  for (const ago of [1, 0]) await expect(cell(page, ago)).toHaveAccessibleName(/: not done$/);
+  await page.waitForLoadState("networkidle");
+  expect(await Promise.all([1, 0].map(saved))).toEqual([0, 0]);
+  await expect(cell(page, 3)).toHaveAccessibleName(/: no entry$/);
+  for (const ago of [1, 0]) await expect(cell(page, ago)).toHaveAccessibleName(/: not done$/);
+});
+
+test("saves answered in reverse all show when the read after them fails", async ({ page }) => {
+  await start(page, 1);
+  let calls = 0;
+  await page.route(/\/toggle$/, async (route) => {
+    const wait = calls++ === 0 ? 1000 : 100;
+    const response = await route.fetch();
+    await sleep(wait);
+    await route.fulfill({ response });
+  });
+  await page.route(/\/stats\/all/, (route) => route.fulfill({ status: 502, json: {} }));
+  await cell(page, 1).click();
+  await expect.poll(() => saved(1)).toBe(2);
+  await cell(page, 0).click();
+  const read = page.waitForResponse(/\/stats\/all/);
+  await read;
+  await sleep(300);
+  for (const ago of [1, 0]) await expect(cell(page, ago)).toHaveAccessibleName(/: done$/);
+});
+
+test("a day marked on the habit page survives a slow read from the Habits page", async ({ page }) => {
+  await start(page, 1);
+  await page.goto(`/app/habits/${seed.id}`);
+  const history = page.getByLabel("History calendar");
+  await expect(history).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Habits" }).first().click();
+  await expect(cell(page, 0)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await answerSlowly(page, 400);
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/stats\/all$/, async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const read = page.waitForRequest(/\/stats\/all$/);
+  await cell(page, 1).click();
+  await cell(page, 0).click();
+  await read;
+  await page.getByTestId("habit-row").filter({ hasText: NAME }).getByRole("link").click();
+  const day = new Date(`${dayKey(3)}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+  const mark = history.locator(`button[aria-label^="${day}"]`);
+  const answered = page.waitForResponse(/\/toggle$/);
+  await mark.click();
+  await answered;
+  await expect(mark).toHaveAccessibleName(/: done$/);
+  release();
+  await sleep(1000);
+  await expect(mark).toHaveAccessibleName(/: done$/, { timeout: 100 });
+});

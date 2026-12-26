@@ -15,11 +15,12 @@ Open the app, tap today's cell, close it. One tap further shows how the habit is
 1. Logging before analysis. Today's cells come first and work with one tap. Charts wait on the habit page.
 2. The data is the decoration. A habit's own color carries identity. Everything else stays neutral.
 3. Same meaning, same look. A day, a streak or a score looks the same on your page, a friend's page and a room.
+4. The person who logs every day comes first. Clarity for a new person decides only on empty states and first-open screens. (owner, 2026-12-26)
 
 ## Aesthetic Direction
 
 - **Philosophy**: Quiet utility. Flat surfaces, hairline borders, one accent. (assumed)
-- **Tone**: Calm and factual. No praise, no guilt. (assumed)
+- **Tone**: Calm and factual. No praise, no guilt. True progress only, such as "3 of 5 this week". (owner, 2026-12-26)
 - **Reference points**: Loop Habit Tracker, which the engine and charts come from, and Telegram's own settings screens. (Telegram is assumed)
 - **Anti-references**: Marketing pages, gamified trackers with badges and confetti, dashboards made of stat cards. (assumed)
 
