@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import type { TokenResponse, User } from "~~/shared/types/api";
 import { apiFetch, statusOf, useAuthTokens } from "~/services/api/client";
+import { sendQueued } from "~/stores/habits";
 
 function resetUserData() {
   useCacheStore().clear();
@@ -90,6 +91,7 @@ export const useAuthStore = defineStore("auth", {
     },
 
     async logout() {
+      sendQueued();
       const { access, refresh } = useAuthTokens();
       if (refresh.value) {
         await apiFetch("/auth/logout", {

@@ -3,7 +3,7 @@ import { login } from "./login";
 
 const API = "http://localhost:8210/api/v1";
 const NAME = "Quick edits";
-const seed = { token: "", id: 0 };
+const seed = { token: "", id: 0, room: 0 };
 
 test.use({ viewport: { width: 1280, height: 800 }, timezoneId: "UTC" });
 
@@ -31,8 +31,10 @@ async function start(page: Page, freq_den: number, skip_days_enabled = false) {
 }
 
 test.afterEach(async () => {
-  await api("PATCH", "/me/preferences", { skip_days_enabled: false });
+  await api("PATCH", "/me/preferences", { skip_days_enabled: false, show_question_marks: false });
   await api("DELETE", `/habits/${seed.id}`);
+  if (seed.room) await api("DELETE", `/rooms/${seed.room}`);
+  seed.room = 0;
 });
 
 const cell = (page: Page, ago: number) =>
@@ -143,8 +145,7 @@ test("saves that worked show in full when only the read after them fails", async
   await page.route(/\/stats\/all/, (route) => route.fulfill({ status: 502, json: {} }));
   for (const ago of [1, 0]) await cell(page, ago).click();
   for (const ago of [1, 0]) await expect(cell(page, ago)).toHaveAccessibleName(/: not done$/);
-  await page.waitForLoadState("networkidle");
-  expect(await Promise.all([1, 0].map(saved))).toEqual([0, 0]);
+  await expect.poll(() => Promise.all([1, 0].map(saved))).toEqual([0, 0]);
   await expect(cell(page, 3)).toHaveAccessibleName(/: no entry$/);
   for (const ago of [1, 0]) await expect(cell(page, ago)).toHaveAccessibleName(/: not done$/);
 });
@@ -201,4 +202,144 @@ test("a day marked on the habit page survives a slow read from the Habits page",
   release();
   await sleep(1000);
   await expect(mark).toHaveAccessibleName(/: done$/, { timeout: 100 });
+});
+
+async function holdToggles(page: Page) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/toggle$/, async (route) => {
+    await released;
+    await route.fulfill({ response: await route.fetch() });
+  });
+  return release;
+}
+
+const longDay = (ago: number) =>
+  new Date(`${dayKey(ago)}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+const past = (page: Page, ago: number) =>
+  page.getByLabel("History calendar").locator(`button[aria-label^="${longDay(ago)}"]`);
+
+async function openHabitPage(page: Page) {
+  await page.goto(`/app/habits/${seed.id}`);
+  await expect(past(page, 0)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+
+for (const [from, value, to] of [["done", 2, "skipped"], ["skipped", 3, "not done"], ["not done", 0, "no entry"]] as const) {
+  test(`with skip days and question marks on, a tap on ${from} shows ${to} at once`, async ({ page }) => {
+    await start(page, 1);
+    await api("PATCH", "/me/preferences", { skip_days_enabled: true, show_question_marks: true });
+    await api("PUT", `/habits/${seed.id}/entries/${dayKey(1)}`, { value });
+    await page.reload();
+    await expect(cell(page, 1)).toHaveAccessibleName(new RegExp(`: ${from}$`));
+    await page.waitForLoadState("networkidle");
+    const release = await holdToggles(page);
+    await cell(page, 1).click();
+    await sleep(200);
+    await expect(cell(page, 1)).toHaveAccessibleName(new RegExp(`: ${to}$`), { timeout: 100 });
+    release();
+    await page.waitForLoadState("networkidle");
+    await expect(cell(page, 1)).toHaveAccessibleName(new RegExp(`: ${to}$`));
+  });
+}
+
+test("with skip days on, a tap on a done day in a room shows skipped at once", async ({ page }) => {
+  await start(page, 1, true);
+  seed.room = (await api("POST", "/rooms", { name: "Quick room", description: "" })).id;
+  const habit = await api("POST", `/rooms/${seed.room}/habits`, { name: NAME, type: 0, color: 4, freq_num: 1, freq_den: 1 });
+  await api("PUT", `/rooms/${seed.room}/habits/${habit.id}/entries/${dayKey(1)}`, { value: 2 });
+  await page.goto(`/app/rooms/${seed.room}`);
+  await expect(cell(page, 1)).toHaveAccessibleName(/: done$/);
+  await page.waitForLoadState("networkidle");
+  const release = await holdToggles(page);
+  await cell(page, 1).click();
+  await sleep(200);
+  await expect(cell(page, 1)).toHaveAccessibleName(/: skipped$/, { timeout: 100 });
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(cell(page, 1)).toHaveAccessibleName(/: skipped$/);
+});
+
+test("on the habit page a tap shows at once and quick taps all stay", async ({ page }) => {
+  await start(page, 1);
+  await openHabitPage(page);
+  let calls = 0;
+  await page.route(/\/toggle$/, async (route) => {
+    const wait = calls++ === 0 ? 1200 : 100;
+    const response = await route.fetch();
+    await sleep(wait);
+    await route.fulfill({ response });
+  });
+  for (const ago of [3, 2, 1]) {
+    await past(page, ago).click();
+    await expect(past(page, ago)).toHaveAccessibleName(/: done$/, { timeout: 80 });
+  }
+  const until = Date.now() + 2500;
+  while (Date.now() < until) {
+    for (const ago of [3, 2, 1]) expect(await past(page, ago).getAttribute("aria-label")).toMatch(/: done$/);
+  }
+  expect(await Promise.all([3, 2, 1].map(saved))).toEqual([2, 2, 2]);
+});
+
+test("on the habit page a failed save after a good one shows what the server has", async ({ page }) => {
+  await start(page, 7);
+  await openHabitPage(page);
+  await page.route(/\/toggle$/, async (route) => {
+    if (route.request().url().includes(dayKey(0))) return route.abort();
+    const response = await route.fetch();
+    await sleep(700);
+    await route.fulfill({ response });
+  });
+  await past(page, 1).click();
+  await past(page, 0).click();
+  await expect(page.getByText("Could not save entry").first()).toBeVisible();
+  await expect(past(page, 1)).toHaveAccessibleName(/: done$/);
+  await expect(past(page, 0)).toHaveAccessibleName(/: done automatically$/);
+});
+
+test("on the habit page a failed save goes back when the server cannot be asked either", async ({ page }) => {
+  await start(page, 1);
+  await openHabitPage(page);
+  await page.route(/\/api\/v1\/habits/, (route) => route.abort());
+  const before = await past(page, 0).getAttribute("aria-label");
+  await past(page, 0).click();
+  await expect(page.getByText("Could not save entry").first()).toBeVisible();
+  await expect(past(page, 0)).toHaveAccessibleName(before!);
+});
+
+for (const [how, leave] of [
+  ["the app is hidden", (page: Page) => page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  })],
+  ["the person signs out", (page: Page) => page.evaluate(() => (window as any).useNuxtApp().$pinia._s.get("auth").logout())],
+] as const) {
+  test(`a second tap on one day is saved when ${how} before the first is answered`, async ({ page }) => {
+    await start(page, 1);
+    await page.route(/\/toggle$/, async (route) => {
+      const response = await route.fetch();
+      await sleep(8000);
+      await route.fulfill({ response }).catch(() => {});
+    }, { times: 1 });
+    await cell(page, 1).click();
+    await expect.poll(() => saved(1)).toBe(2);
+    await cell(page, 1).click();
+    await expect(cell(page, 1)).toHaveAccessibleName(/: not done$/);
+    await leave(page);
+    await expect.poll(() => saved(1)).toBe(0);
+  });
+}
+
+test("with skip days on, a habit page opened directly shows skipped at once", async ({ page }) => {
+  await start(page, 1, true);
+  await api("PUT", `/habits/${seed.id}/entries/${dayKey(1)}`, { value: 2 });
+  await openHabitPage(page);
+  const release = await holdToggles(page);
+  await past(page, 1).click();
+  await sleep(200);
+  await expect(past(page, 1)).toHaveAccessibleName(/: skipped$/, { timeout: 100 });
+  release();
+  await expect.poll(() => saved(1)).toBe(3);
 });

@@ -65,15 +65,17 @@ async function fetchStats(
 /** Everything a habit detail page shows, cached by the habit's API path. One
  *  stats request fills it. A bucket change refetches it through the cache's
  *  write rule, so a slower, older response never replaces a newer one. */
-export function useHabitStats(base: string) {
+export function useHabitStats(base: string, amend?: (entries: Record<string, number>) => void) {
   const key = `stats:${base}`;
   const cached = useCacheStore().get<HabitStats>(key);
   const scoreBucket = ref<ScoreBucket>(cached?.scoreBucket ?? "day");
   const barBucket = ref<BarBucket>(cached?.barBucket ?? "week");
 
-  const { data, loading, refresh, touch } = useCached(key, () =>
-    fetchStats(base, scoreBucket.value, barBucket.value),
-  );
+  const { data, loading, refresh, touch } = useCached(key, async () => {
+    const stats = await fetchStats(base, scoreBucket.value, barBucket.value);
+    amend?.(stats.heatmap.entries);
+    return stats;
+  });
 
   watch([scoreBucket, barBucket], () => refresh());
 

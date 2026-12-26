@@ -5,10 +5,11 @@ import type {
   RoomMember,
   RoomSort,
 } from "~~/shared/types/rooms";
-import type { EntryChange } from "~~/shared/types/habits";
+import { UNKNOWN, type EntryChange } from "~~/shared/types/habits";
 import type { RoomHabitForm, RoomSettingsForm } from "~/services/api/rooms";
 import * as roomsApi from "~/services/api/rooms";
 import { lastNDateKeys, todayKey } from "~/composables/useDates";
+import { nextToggleValue } from "~/composables/nextToggle";
 
 export const ROOMS_KEY = "rooms";
 export const roomKey = (roomId: number) => `room/${roomId}`;
@@ -145,7 +146,7 @@ export const useRoomStore = defineStore("room", {
     async toggle(roomHabitId: number, date: string) {
       const item = this.habits.find((i) => i.habit.id === roomHabitId);
       const previous = item?.entries[date];
-      if (item) item.entries[date] = previous === 2 ? 0 : 2; // optimistic guess
+      if (item) item.entries[date] = nextToggleValue(previous ?? UNKNOWN, usePreferences().prefs.value);
       this._touch(habitsKey(this.roomId));
       try {
         const change = await roomsApi.toggleRoomHabitEntry(this.roomId, roomHabitId, date);
